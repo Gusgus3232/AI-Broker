@@ -275,3 +275,31 @@ def test_raw_execution_bars_override_adjusted_prices_and_scale_atr():
 
     assert trades.iloc[0]["entry_price"] == pytest.approx(204.0 * 1.0005)
     assert trades.iloc[0]["exit_price"] == pytest.approx(206.0 * 0.9995)
+
+
+@pytest.mark.parametrize(
+    ("holding_sessions", "expected_exit"),
+    [
+        (1, "2025-01-03"),
+        (2, "2025-01-06"),
+    ],
+)
+def test_time_exit_closes_at_open_after_full_holding_sessions(
+    holding_sessions, expected_exit
+):
+    _, trades, _ = run_backtest(
+        sample_signals(),
+        BacktestConfig(max_holding_sessions=holding_sessions),
+    )
+
+    assert len(trades) == 1
+    assert trades.iloc[0]["exit_reason"] == "time_exit"
+    assert trades.iloc[0]["exit_date"] == pd.Timestamp(expected_exit, tz="UTC")
+
+
+def test_time_exit_requires_positive_holding_sessions():
+    with pytest.raises(ValueError, match="at least one"):
+        run_backtest(
+            sample_signals(),
+            BacktestConfig(max_holding_sessions=0),
+        )
