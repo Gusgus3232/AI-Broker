@@ -20,13 +20,14 @@ class BacktestConfig:
 def run_backtest(
     signals: pd.DataFrame,
     config: BacktestConfig = BacktestConfig(),
+    benchmark: pd.DataFrame | None = None,
+    corporate_actions: pd.DataFrame | None = None,
 ) -> tuple[pd.DataFrame, pd.DataFrame, dict]:
     """Replay close-generated signals at the following session open.
 
     ATR known at signal close defines an initial long stop. Stops trigger on
     daily lows and fill at the worse of the open or stop, less slippage.
-    Remaining positions are liquidated at the final close for reporting.
-    """
+    Remaining positions are liquidated at the final close for reporting.\n\n    Cash is enforced at each entry, including commissions. An optional benchmark\n    must be a separate investable proxy series (for example, SPY adjusted closes).\n    """
     if signals.empty:
         raise ValueError("Cannot backtest an empty signal dataset.")
     required = {"date", "symbol", "open", "high", "low", "close", "atr_14", "signal_action"}
@@ -136,8 +137,13 @@ def run_backtest(
                 drawdown_pct=drawdown, config=config.risk,
             )
             if decision.approved and decision.quantity > 0:
-                qty = decision.quantity
+                # Cash is a hard portfolio constraint, including entry commission.
+                affordable_qty = int(cash // (entry + config.commission_per_share))
+                qty = min(decision.quantity, affordable_qty)
                 fee = qty * config.commission_per_share
+                if qty <= 0:
+                    pending.pop(symbol, None)
+                    continue
                 cash -= qty * entry + fee
                 positions[symbol] = {"qty": qty, "entry": entry, "stop": stop,
                                      "entry_date": date, "entry_fee": fee, "last_close": row.close}
@@ -200,6 +206,24 @@ def run_backtest(
         if len(daily_returns) > 1 and daily_returns.std() > 0
         else 0.0
     )
+    benchmark_return = None
+    if benchmark is not None:
+        required_benchmark = {"date", "close"}
+        missing_benchmark = sorted(required_benchmark - set(benchmark.columns))
+        if missing_benchmark:
+            raise ValueError(f"Benchmark missing columns: {', '.join(missing_benchmark)}")
+        benchmark_frame = benchmark.copy()
+        benchmark_frame["date"] = pd.to_datetime(benchmark_frame["date"], errors="coerce", utc=True)
+        benchmark_frame["close"] = pd.to_numeric(benchmark_frame["close"], errors="coerce")
+        benchmark_frame = benchmark_frame.dropna(subset=["date", "close"]).sort_values("date")
+        benchmark_frame = benchmark_frame[
+            (benchmark_frame["date"] >= equity_curve["date"].min())
+            & (benchmark_frame["date"] <= equity_curve["date"].max())
+        ]
+        if benchmark_frame.empty or (benchmark_frame["close"] <= 0).any():
+            raise ValueError("Benchmark must contain positive closes within the backtest dates.")
+        benchmark_return = (float(benchmark_frame["close"].iloc[-1]) /
+                            float(benchmark_frame["close"].iloc[0]) - 1) * 100
     metrics = {
         "initial_equity": config.initial_equity, "final_equity": final_equity,
         "total_return_pct": total_return * 100, "max_drawdown_pct": max_drawdown * 100,
