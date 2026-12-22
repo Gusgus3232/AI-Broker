@@ -15,13 +15,17 @@ REQUIRED_COLUMNS = (
 )
 
 
-def generate_signals(features: pd.DataFrame) -> pd.DataFrame:
+def generate_signals(
+    features: pd.DataFrame,
+    execution_feedback: pd.DataFrame | None = None,
+) -> pd.DataFrame:
     """Generate close-of-day entry/exit signals without using future rows.
 
     Entries require close > SMA20, positive 5- and 20-session momentum, and
     relative volume >= 1.5. Exits occur when close < SMA10 or 5-session
     momentum is non-positive. Signals are assumed actionable no earlier than
-    the next session's open; this function does not simulate fills.
+    the next session's open; this function does not simulate fills. Optional
+    execution feedback reconciles actual position state before each day's signal.
     """
     missing = sorted(set(REQUIRED_COLUMNS) - set(features.columns))
     if missing:
@@ -50,6 +54,28 @@ def generate_signals(features: pd.DataFrame) -> pd.DataFrame:
         raise ValueError("Signal input contains duplicate symbol/date keys.")
 
     frame = frame.sort_values(["symbol", "date"], kind="stable").reset_index(drop=True)
+    feedback_by_key: dict[tuple[str, pd.Timestamp], bool] = {}
+    if execution_feedback is not None:
+        feedback_required = {"date", "symbol", "in_position"}
+        missing_feedback = sorted(feedback_required - set(execution_feedback.columns))
+        if missing_feedback:
+            raise ValueError(f"Execution feedback missing columns: {missing_feedback}")
+        feedback = execution_feedback.loc[:, ["date", "symbol", "in_position"]].copy()
+        feedback["date"] = pd.to_datetime(feedback["date"], errors="coerce", utc=True)
+        feedback["symbol"] = feedback["symbol"].astype("string").str.strip().str.upper()
+        if feedback["date"].isna().any() or feedback["symbol"].isna().any():
+            raise ValueError("Execution feedback contains invalid dates or symbols.")
+        if (feedback["symbol"] == "").any():
+            raise ValueError("Execution feedback symbols cannot be blank.")
+        if feedback["in_position"].isna().any() or not feedback["in_position"].isin([True, False, 0, 1]).all():
+            raise ValueError("Execution feedback in_position values must be boolean.")
+        if feedback.duplicated(["symbol", "date"]).any():
+            raise ValueError("Execution feedback contains duplicate symbol/date keys.")
+        feedback_by_key = {
+            (row.symbol, row.date): bool(row.in_position)
+            for row in feedback.itertuples(index=False)
+        }
+
     actions: list[str] = []
     reasons: list[str] = []
     states: list[str] = []
@@ -58,6 +84,9 @@ def generate_signals(features: pd.DataFrame) -> pd.DataFrame:
     for _, group in frame.groupby("symbol", sort=False):
         in_position = False
         for row in group.itertuples(index=False):
+            feedback_key = (row.symbol, row.date)
+            if feedback_key in feedback_by_key:
+                in_position = feedback_by_key[feedback_key]
             values_available = all(
                 pd.notna(getattr(row, column))
                 for column in numeric_columns
