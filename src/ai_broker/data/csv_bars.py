@@ -1,7 +1,9 @@
 """CSV ingestion and validation for daily OHLCV market bars."""
 from __future__ import annotations
+
 from dataclasses import dataclass
 from pathlib import Path
+
 import pandas as pd
 
 REQUIRED_COLUMNS = ("date", "symbol", "open", "high", "low", "close", "volume")
@@ -51,7 +53,10 @@ def load_and_validate_csv(path: str | Path) -> tuple[pd.DataFrame, ValidationRep
         raise MarketDataError(f"Invalid OHLC relationships in {int(invalid.sum())} row(s).")
     duplicates = frame.duplicated(subset=["symbol", "date"], keep=False)
     if duplicates.any():
-        raise MarketDataError(f"Found {int(duplicates.sum())} rows with duplicate symbol/date keys.")
+        count = int(duplicates.sum())
+        raise MarketDataError(
+            f"Found {count} rows with duplicate symbol/date keys."
+        )
     frame = frame.sort_values(["symbol", "date"], kind="stable").reset_index(drop=True)
     report = ValidationReport(rows=len(frame), symbols=int(frame["symbol"].nunique()),
         first_date=frame["date"].min().isoformat(), last_date=frame["date"].max().isoformat())
