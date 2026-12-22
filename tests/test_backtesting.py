@@ -231,7 +231,7 @@ def test_split_adjusts_position_quantity_and_cost_basis():
     )
 
     assert trades.iloc[0]["quantity"] == 200
-    assert trades.iloc[0]["entry_price"] == pytest.approx(50.0)
+    assert trades.iloc[0]["entry_price"] == pytest.approx(100.0 * 1.0005 / 2)
     assert trades.iloc[0]["exit_price"] == pytest.approx(50.0, rel=0.001)
 
 
