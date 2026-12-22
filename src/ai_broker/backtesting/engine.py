@@ -59,24 +59,16 @@ def run_backtest(
     trades: list[dict] = []
     equity_rows: list[dict] = []
     peak_equity = config.initial_equity
-    day_start_equity = config.initial_equity
     week_start_equity = config.initial_equity
     prior_week = None
+    prior_close_equity = config.initial_equity
 
     for date, day in frame.groupby("date", sort=True):
-        week = date.isocalendar().week
-        if prior_week != (date.isocalendar().year, week):
-            week_start_equity = cash + sum(p["qty"] * p["last_close"] for p in positions.values())
-            prior_week = (date.isocalendar().year, week)
-        current_marks = {r.symbol: r.close for r in day.itertuples()}
-        equity_before = cash + sum(
-            p["qty"] * current_marks.get(symbol, p["last_close"])
-            for symbol, p in positions.items()
-        )
-        day_start_equity = equity_before if not equity_rows else day_start_equity
-        daily_loss = max(0.0, (day_start_equity - equity_before) / day_start_equity)
-        weekly_loss = max(0.0, (week_start_equity - equity_before) / week_start_equity)
-        drawdown = max(0.0, (peak_equity - equity_before) / peak_equity)
+        week_key = (date.isocalendar().year, date.isocalendar().week)
+        if prior_week != week_key:
+            week_start_equity = prior_close_equity
+            prior_week = week_key
+        day_start_equity = prior_close_equity
         rows = {r.symbol: r for r in day.itertuples()}
 
         # Existing protective stops are evaluated before scheduled signal exits.
@@ -110,6 +102,15 @@ def run_backtest(
                                "quantity": pos["qty"], "entry_price": pos["entry"],
                                "exit_price": fill, "pnl": pnl, "exit_reason": "signal_exit"})
                 pending.pop(symbol, None)
+
+        # Measure loss limits against the prior close, using today's executable opens.
+        open_equity = cash + sum(
+            p["qty"] * rows[s].open if s in rows else p["qty"] * p["last_close"]
+            for s, p in positions.items()
+        )
+        daily_loss = max(0.0, (day_start_equity - open_equity) / day_start_equity)
+        weekly_loss = max(0.0, (week_start_equity - open_equity) / week_start_equity)
+        drawdown = max(0.0, (peak_equity - open_equity) / peak_equity)
 
         # Pending entries from the prior close are risk checked at today's open.
         for symbol, (action, atr) in list(pending.items()):
@@ -152,8 +153,7 @@ def run_backtest(
                 pos["last_close"] = rows[symbol].close
         equity = cash + sum(p["qty"] * p["last_close"] for p in positions.values())
         peak_equity = max(peak_equity, equity)
-        if not equity_rows:
-            day_start_equity = equity
+        prior_close_equity = equity
         equity_rows.append({"date": date, "equity": equity, "cash": cash,
                             "open_positions": len(positions),
                             "drawdown_pct": (peak_equity - equity) / peak_equity})
@@ -183,6 +183,8 @@ def run_backtest(
         equity_rows[-1]["equity"] = cash
         equity_rows[-1]["cash"] = cash
         equity_rows[-1]["open_positions"] = 0
+        peak_equity = max(peak_equity, cash)
+        equity_rows[-1]["drawdown_pct"] = (peak_equity - cash) / peak_equity
 
     equity_curve = pd.DataFrame(equity_rows)
     trade_log = pd.DataFrame(trades, columns=[
