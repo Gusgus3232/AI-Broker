@@ -8,6 +8,7 @@ from pathlib import Path
 import pandas as pd
 
 from ai_broker.backtesting.engine import BacktestConfig, run_backtest
+from ai_broker.backtesting.holding_period import analyze_holding_periods
 from ai_broker.data.csv_bars import MarketDataError, import_csv, load_and_validate_csv
 from ai_broker.data.yahoo_history import download_daily_bars
 from ai_broker.features.technical import build_features
@@ -112,6 +113,19 @@ def main() -> None:
         "--exclude-symbol", action="append", default=[],
         help="Exclude a symbol from this run; repeat for multiple symbols",
     )
+    holding_parser = subparsers.add_parser(
+        "holding-period-analysis",
+        help="Measure forward returns after entry signals",
+    )
+    holding_parser.add_argument("--input", required=True, help="Signal CSV")
+    holding_parser.add_argument(
+        "--detail-output", default="artifacts/holding_period_detail.csv"
+    )
+    holding_parser.add_argument(
+        "--summary-output", default="artifacts/holding_period_summary.csv"
+    )
+    holding_parser.add_argument("--slippage-bps", type=float, default=5.0)
+    holding_parser.add_argument("--commission-per-share", type=float, default=0.005)
     download_parser = subparsers.add_parser(
         "download-bars", help="Download raw daily bars and corporate-action metadata"
     )
@@ -147,6 +161,29 @@ def main() -> None:
         print(f"Corporate actions: {args.actions_output}")
         print(f"Provenance: {args.metadata_output}")
         print("Warning: provider data is not point-in-time and is not execution-grade.")
+        return
+    if args.command == "holding-period-analysis":
+        try:
+            signals = pd.read_csv(args.input)
+            detail, summary = analyze_holding_periods(
+                signals,
+                slippage_bps_per_side=args.slippage_bps,
+                commission_per_share=args.commission_per_share,
+            )
+        except (OSError, pd.errors.ParserError, ValueError) as exc:
+            print(f"Holding-period analysis failed: {exc}", file=sys.stderr)
+            raise SystemExit(2) from exc
+        detail_path = Path(args.detail_output)
+        summary_path = Path(args.summary_output)
+        detail_path.parent.mkdir(parents=True, exist_ok=True)
+        summary_path.parent.mkdir(parents=True, exist_ok=True)
+        detail.to_csv(detail_path, index=False)
+        summary.to_csv(summary_path, index=False)
+        print("Holding-period analysis complete (research only; no orders submitted).")
+        print(summary.to_string(index=False) if not summary.empty else "No complete observations.")
+        print(f"Detail: {detail_path}")
+        print(f"Summary: {summary_path}")
+        print("Forward returns are diagnostic, not portfolio simulation results.")
         return
     if args.command == "backtest":
         try:
