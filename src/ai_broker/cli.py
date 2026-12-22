@@ -1,16 +1,22 @@
 """Command-line interface for research data workflows."""
 from __future__ import annotations
+
 import argparse
 import sys
+
 from ai_broker.data.csv_bars import MarketDataError, import_csv
 
 def main() -> None:
     parser = argparse.ArgumentParser(prog="ai-broker")
     subparsers = parser.add_subparsers(dest="command")
     subparsers.add_parser("status", help="Show current system safety status")
-    importer = subparsers.add_parser("import-csv", help="Validate and normalize daily OHLCV CSV")
+    importer = subparsers.add_parser(
+        "import-csv", help="Validate and normalize daily OHLCV CSV"
+    )
     importer.add_argument("--input", required=True, help="Path to source CSV")
-    importer.add_argument("--output", default="data/processed/bars.csv", help="Normalized output path")
+    importer.add_argument(
+        "--output", default="data/processed/bars.csv", help="Normalized output path"
+    )
     args = parser.parse_args()
     if args.command in (None, "status"):
         print("AI Broker research scaffold; market data CSV import is available.")
