@@ -14,6 +14,7 @@ class BacktestConfig:
     slippage_bps: float = 5.0
     commission_per_share: float = 0.005
     stop_atr_multiple: float = 2.0
+    max_holding_sessions: int | None = None
     risk: RiskConfig = RiskConfig()
 
 
@@ -103,6 +104,8 @@ def run_backtest(
         raise ValueError("Invalid transaction cost configuration.")
     if config.initial_equity <= 0 or config.stop_atr_multiple <= 0:
         raise ValueError("Initial equity and ATR multiple must be positive.")
+    if config.max_holding_sessions is not None and config.max_holding_sessions < 1:
+        raise ValueError("Maximum holding sessions must be at least one.")
 
     actions_by_date: dict[pd.Timestamp, list[dict]] = {}
     if corporate_actions is not None:
@@ -186,6 +189,33 @@ def run_backtest(
                 del positions[symbol]
                 pending.pop(symbol, None)
 
+        # Time exits occur at the open after the configured number of full sessions.
+        if config.max_holding_sessions is not None:
+            for symbol in list(positions):
+                if symbol not in rows:
+                    continue
+                pos = positions[symbol]
+                pos["sessions_held"] += 1
+                if pos["sessions_held"] < config.max_holding_sessions:
+                    continue
+                row = rows[symbol]
+                fill = row.open * (1 - slip)
+                fee = pos["qty"] * config.commission_per_share
+                cash += pos["qty"] * fill - fee
+                pnl = (fill - pos["entry"]) * pos["qty"] - pos["entry_fee"] - fee
+                trades.append({
+                    "symbol": symbol,
+                    "entry_date": pos["entry_date"],
+                    "exit_date": date,
+                    "quantity": pos["qty"],
+                    "entry_price": pos["entry"],
+                    "exit_price": fill,
+                    "pnl": pnl,
+                    "exit_reason": "time_exit",
+                })
+                del positions[symbol]
+                pending.pop(symbol, None)
+
         # Pending exits from the prior close fill at today's open.
         for symbol, (action, _) in list(pending.items()):
             if action == "EXIT_LONG" and symbol in positions and symbol in rows:
@@ -241,8 +271,15 @@ def run_backtest(
                     pending.pop(symbol, None)
                     continue
                 cash -= qty * entry + fee
-                positions[symbol] = {"qty": qty, "entry": entry, "stop": stop,
-                                     "entry_date": date, "entry_fee": fee, "last_close": row.close}
+                positions[symbol] = {
+                    "qty": qty,
+                    "entry": entry,
+                    "stop": stop,
+                    "entry_date": date,
+                    "entry_fee": fee,
+                    "last_close": row.close,
+                    "sessions_held": 0,
+                }
             pending.pop(symbol, None)
 
         # Record signals at today's close for execution no earlier than next session.
