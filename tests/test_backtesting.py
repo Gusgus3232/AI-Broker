@@ -151,3 +151,56 @@ def test_end_of_test_liquidation_includes_exit_costs_and_final_drawdown():
     assert metrics["final_equity"] < 100_000
     assert metrics["max_drawdown_pct"] > 0
     assert trade["pnl"] == pytest.approx(metrics["final_equity"] - 100_000)
+
+
+
+def test_cash_constraint_prevents_overcommitting_available_cash():
+    dates = pd.date_range("2025-01-06", periods=2, freq="B", tz="UTC")
+    rows = []
+    for symbol in ("AAA", "BBB"):
+        for index, date in enumerate(dates):
+            rows.append({
+                "date": date, "symbol": symbol, "open": 100, "high": 101,
+                "low": 99, "close": 100, "atr_14": 1,
+                "signal_action": "ENTER_LONG" if index == 0 else "HOLD",
+            })
+    risk = RiskConfig(
+        risk_per_trade_pct=1.0, max_position_pct=1.0, max_open_positions=5,
+        max_total_planned_risk_pct=1.0, daily_loss_limit_pct=0.1,
+        weekly_loss_limit_pct=0.2, drawdown_review_pct=0.5,
+    )
+    equity, trades, _ = run_backtest(
+        pd.DataFrame(rows), BacktestConfig(initial_equity=1_000, risk=risk)
+    )
+    assert equity["cash"].min() >= -1e-8
+    assert equity.iloc[-1]["cash"] >= 0
+    assert len(trades) <= 1
+
+
+def test_explicit_benchmark_is_used_instead_of_universe_mean():
+    data = sample_signals()
+    benchmark = pd.DataFrame({
+        "date": pd.date_range("2025-01-01", periods=4, freq="B", tz="UTC"),
+        "close": [100, 101, 102, 110],
+    })
+    _, _, metrics = run_backtest(data, benchmark=benchmark)
+    assert metrics["benchmark_return_pct"] == pytest.approx(10.0)
+
+
+def test_walk_forward_splits_are_chronological_and_non_overlapping():
+    from ai_broker.backtesting.walk_forward import make_walk_forward_splits
+
+    dates = pd.Series(pd.date_range("2025-01-01", periods=12, freq="B", tz="UTC"))
+    folds = make_walk_forward_splits(dates, train_sessions=6, test_sessions=2)
+    assert len(folds) == 3
+    assert folds[0].train_end < folds[0].test_start
+    assert folds[0].test_end < folds[1].test_start
+    assert folds[-1].test_end == dates.iloc[-1]
+
+
+def test_walk_forward_rejects_insufficient_history():
+    from ai_broker.backtesting.walk_forward import make_walk_forward_splits
+
+    dates = pd.Series(pd.date_range("2025-01-01", periods=5, freq="B", tz="UTC"))
+    with pytest.raises(ValueError, match="Not enough"):
+        make_walk_forward_splits(dates, train_sessions=4, test_sessions=2)
