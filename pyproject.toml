@@ -11,7 +11,10 @@ requires-python = ">=3.11"
 dependencies = ["numpy>=1.26", "pandas>=2.2", "pydantic>=2.7", "PyYAML>=6.0"]
 
 [project.optional-dependencies]
+# Unofficial free historical-data adapter; keep separate from core dependencies.
+market-data = ["yfinance>=0.2.54"]
 dev = ["pytest>=8.0", "ruff>=0.5"]
+
 
 [project.scripts]
 ai-broker = "ai_broker.cli:main"
