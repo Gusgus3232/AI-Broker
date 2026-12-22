@@ -22,6 +22,7 @@ def run_backtest(
     config: BacktestConfig = BacktestConfig(),
     benchmark: pd.DataFrame | None = None,
     corporate_actions: pd.DataFrame | None = None,
+    execution_bars: pd.DataFrame | None = None,
 ) -> tuple[pd.DataFrame, pd.DataFrame, dict]:
     """Replay close-generated signals at the following session open.
 
@@ -31,7 +32,8 @@ def run_backtest(
 
     Cash is enforced at each entry, including commissions. An optional
     benchmark must be a separate investable proxy series, such as SPY.
-    Corporate actions are applied before ex-date open processing; bars must be raw.
+    Corporate actions are applied before ex-date open processing. Supply raw
+    execution_bars when signals were built from adjusted research prices.
     """
     if signals.empty:
         raise ValueError("Cannot backtest an empty signal dataset.")
@@ -53,6 +55,47 @@ def run_backtest(
     if frame.duplicated(["date", "symbol"]).any():
         raise ValueError("Backtest contains duplicate date/symbol rows.")
     frame = frame.sort_values(["date", "symbol"], kind="stable")
+    if execution_bars is not None:
+        required_execution = {"date", "symbol", "open", "high", "low", "close"}
+        missing_execution = sorted(required_execution - set(execution_bars.columns))
+        if missing_execution:
+            raise ValueError(
+                f"Execution bars missing columns: {', '.join(missing_execution)}"
+            )
+        execution = execution_bars.loc[
+            :, ["date", "symbol", "open", "high", "low", "close"]
+        ].copy()
+        execution["date"] = pd.to_datetime(
+            execution["date"], errors="coerce", utc=True
+        )
+        execution["symbol"] = (
+            execution["symbol"].astype("string").str.strip().str.upper()
+        )
+        for column in ("open", "high", "low", "close"):
+            execution[column] = pd.to_numeric(execution[column], errors="coerce")
+        if execution.isna().any().any() or (execution["symbol"] == "").any():
+            raise ValueError("Execution bars contain invalid values.")
+        if execution.duplicated(["date", "symbol"]).any():
+            raise ValueError("Execution bars contain duplicate date/symbol rows.")
+        execution = execution.rename(columns={
+            column: f"raw_{column}"
+            for column in ("open", "high", "low", "close")
+        })
+        frame = frame.merge(
+            execution, on=["date", "symbol"], how="left", validate="one_to_one"
+        )
+        if frame[[f"raw_{column}" for column in ("open", "high", "low", "close")]].isna().any().any():
+            raise ValueError("Execution bars do not cover every signal date/symbol.")
+        adjusted_close = frame["close"].copy()
+        if (adjusted_close <= 0).any() or (frame["raw_close"] <= 0).any():
+            raise ValueError("Adjusted and raw closes must be positive.")
+        atr_factor = frame["raw_close"] / adjusted_close
+        frame["atr_14"] = frame["atr_14"] * atr_factor
+        for column in ("open", "high", "low", "close"):
+            frame[column] = frame[f"raw_{column}"]
+        frame = frame.drop(columns=[
+            f"raw_{column}" for column in ("open", "high", "low", "close")
+        ])
     if not 0 <= config.slippage_bps < 10_000 or config.commission_per_share < 0:
         raise ValueError("Invalid transaction cost configuration.")
     if config.initial_equity <= 0 or config.stop_atr_multiple <= 0:
