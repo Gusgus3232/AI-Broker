@@ -10,12 +10,14 @@ def analyze_holding_periods(
     slippage_bps_per_side: float = 5.0,
     commission_per_share: float = 0.005,
 ) -> tuple[pd.DataFrame, pd.DataFrame]:
-    """Measure forward returns after entry signals; this is not a portfolio simulation."""
+    """Measure forward returns after entry signals, not portfolio performance."""
     required = {"date", "symbol", "open", "close", "signal_action"}
     missing = sorted(required - set(signals.columns))
     if missing:
         raise ValueError(f"Signals missing columns: {', '.join(missing)}")
-    if not horizons or any(not isinstance(value, int) or value <= 0 for value in horizons):
+    if not horizons or any(
+        not isinstance(value, int) or value <= 0 for value in horizons
+    ):
         raise ValueError("Horizons must contain positive integers.")
     if not 0 <= slippage_bps_per_side < 10_000 or commission_per_share < 0:
         raise ValueError("Invalid transaction cost assumptions.")
