@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import os
+from datetime import datetime, timedelta, timezone
 from urllib.error import HTTPError
 from urllib.parse import parse_qs, urlparse
 
@@ -12,6 +13,7 @@ from ai_broker.data.alpaca_read_only import (
     AlpacaConnectionError,
     AlpacaReadOnlyClient,
     load_local_env,
+    validate_quote,
 )
 
 
@@ -91,3 +93,53 @@ def test_http_error_is_sanitized():
         client.get_account()
     assert "401" in str(error.value)
     assert "secret-not-for-output" not in str(error.value)
+
+
+
+def test_quote_validation_accepts_fresh_complete_two_sided_quote():
+    now = datetime.now(timezone.utc)
+    quote = {
+        "bp": 100.0,
+        "ap": 100.1,
+        "t": (now - timedelta(seconds=2)).isoformat(),
+    }
+
+    assert validate_quote(quote, max_age_seconds=30, now=now) == (True, "valid")
+
+
+@pytest.mark.parametrize(
+    ("quote", "reason"),
+    [
+        ({"bp": 100.0, "ap": 0, "t": "2026-12-22T21:00:00Z"}, "missing or non-positive bid/ask"),
+        ({"bp": 101.0, "ap": 100.0, "t": "2026-12-22T21:00:00Z"}, "crossed market (ask below bid)"),
+        ({"bp": 100.0, "ap": 100.1}, "missing quote timestamp"),
+        ({"bp": 100.0, "ap": 100.1, "t": "not-a-date"}, "invalid quote timestamp"),
+    ],
+)
+def test_quote_validation_rejects_bad_quotes(quote, reason):
+    assert validate_quote(quote, now=datetime(2026, 12, 22, tzinfo=timezone.utc))[1] == reason
+
+
+def test_quote_validation_rejects_stale_quote():
+    now = datetime(2026, 12, 22, tzinfo=timezone.utc)
+    quote = {
+        "bp": 100.0,
+        "ap": 100.1,
+        "t": (now - timedelta(seconds=31)).isoformat(),
+    }
+
+    valid, reason = validate_quote(quote, max_age_seconds=30, now=now)
+
+    assert not valid
+    assert reason.startswith("stale quote")
+
+
+def test_quote_validation_rejects_future_quote():
+    now = datetime(2026, 12, 22, tzinfo=timezone.utc)
+    quote = {
+        "bp": 100.0,
+        "ap": 100.1,
+        "t": (now + timedelta(seconds=10)).isoformat(),
+    }
+
+    assert validate_quote(quote, now=now) == (False, "quote timestamp is in the future")
