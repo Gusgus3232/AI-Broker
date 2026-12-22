@@ -15,6 +15,48 @@ from ai_broker.risk.engine import evaluate_entry
 from ai_broker.strategies.momentum_volume import generate_signals
 
 
+
+def exclude_symbols(
+    signals: pd.DataFrame,
+    execution_bars: pd.DataFrame | None,
+    corporate_actions: pd.DataFrame | None,
+    excluded_symbols: list[str],
+) -> tuple[pd.DataFrame, pd.DataFrame | None, pd.DataFrame | None]:
+    """Remove selected symbols consistently from a research backtest."""
+    excluded = {symbol.strip().upper() for symbol in excluded_symbols}
+    excluded.discard("")
+    if not excluded:
+        return signals, execution_bars, corporate_actions
+    if "symbol" not in signals.columns:
+        raise ValueError("Signal data must contain a symbol column.")
+    available = set(signals["symbol"].astype(str).str.strip().str.upper())
+    missing = sorted(excluded - available)
+    if missing:
+        raise ValueError(
+            f"Excluded symbols not found in signal data: {', '.join(missing)}"
+        )
+
+    filtered_signals = signals.loc[
+        ~signals["symbol"].astype(str).str.strip().str.upper().isin(excluded)
+    ].copy()
+    if filtered_signals.empty:
+        raise ValueError("Excluding these symbols leaves no signal data.")
+
+    filtered_execution = execution_bars
+    if execution_bars is not None and "symbol" in execution_bars.columns:
+        filtered_execution = execution_bars.loc[
+            ~execution_bars["symbol"].astype(str).str.strip().str.upper().isin(excluded)
+        ].copy()
+
+    filtered_actions = corporate_actions
+    if corporate_actions is not None and "symbol" in corporate_actions.columns:
+        filtered_actions = corporate_actions.loc[
+            ~corporate_actions["symbol"].astype(str).str.strip().str.upper().isin(excluded)
+        ].copy()
+
+    return filtered_signals, filtered_execution, filtered_actions
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(prog="ai-broker")
     subparsers = parser.add_subparsers(dest="command")
@@ -61,6 +103,10 @@ def main() -> None:
     backtest_parser.add_argument("--commission-per-share", type=float, default=0.005)
     backtest_parser.add_argument("--equity-output", default="artifacts/equity_curve.csv")
     backtest_parser.add_argument("--trades-output", default="artifacts/trades.csv")
+    backtest_parser.add_argument(
+        "--exclude-symbol", action="append", default=[],
+        help="Exclude a symbol from this run; repeat for multiple symbols",
+    )
     download_parser = subparsers.add_parser(
         "download-bars", help="Download raw daily bars and corporate-action metadata"
     )
@@ -104,6 +150,9 @@ def main() -> None:
             execution_frame = (
                 pd.read_csv(args.execution_bars) if args.execution_bars else None
             )
+            signal_frame, execution_frame, action_frame = exclude_symbols(
+                signal_frame, execution_frame, action_frame, args.exclude_symbol
+            )
             equity_curve, trade_log, metrics = run_backtest(
                 signal_frame,
                 config=BacktestConfig(
@@ -124,6 +173,11 @@ def main() -> None:
         equity_curve.to_csv(equity_path, index=False)
         trade_log.to_csv(trades_path, index=False)
         print("Backtest complete (research only; no orders submitted).")
+        if args.exclude_symbol:
+            excluded = ", ".join(
+                sorted({s.strip().upper() for s in args.exclude_symbol if s.strip()})
+            )
+            print(f"Excluded symbols: {excluded}")
         for key in ("initial_equity", "final_equity", "total_return_pct",
                     "max_drawdown_pct", "trade_count", "win_rate_pct",
                     "sharpe_daily_annualized", "benchmark_return_pct"):
