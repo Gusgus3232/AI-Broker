@@ -1,8 +1,8 @@
 """Independent pre-trade risk checks; this module never submits orders."""
 from __future__ import annotations
 
-from dataclasses import dataclass
 import math
+from dataclasses import dataclass
 
 
 @dataclass(frozen=True)
