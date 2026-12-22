@@ -282,11 +282,7 @@ def run_backtest(
             float((trade_log["pnl"] > 0).mean() * 100) if len(trade_log) else 0.0
         ),
         "sharpe_daily_annualized": sharpe,
-        "benchmark_return_pct": (
-            benchmark_return if benchmark_return is not None else
-            (float(frame.groupby("date")["close"].mean().iloc[-1]) /
-             float(frame.groupby("date")["close"].mean().iloc[0]) - 1) * 100
-        ),
+        "benchmark_return_pct": benchmark_return,
         "cost_model": {"slippage_bps_per_side": config.slippage_bps,
                        "commission_per_share": config.commission_per_share},
         "research_only": True,
