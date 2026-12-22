@@ -5,6 +5,7 @@ import pytest
 
 from ai_broker.data.csv_bars import MarketDataError, import_csv, load_and_validate_csv
 
+
 def row(**overrides):
     value = {"date":"2025-01-02","symbol":"aapl","open":100,"high":105,
              "low":99,"close":103,"volume":1000}
