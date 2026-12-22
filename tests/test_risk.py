@@ -58,7 +58,7 @@ def test_rejects_duplicate_symbol_and_position_count_limit():
 
 
 def test_aggregate_risk_limit_reduces_size_or_blocks():
-    positions = (OpenPosition("MSFT", 300, 100, 95),)
+    positions = (OpenPosition("MSFT", 400, 100, 95),)
     decision = evaluate_entry(
         symbol="AAPL", entry_price=100, stop_price=95, equity=100_000,
         positions=positions,
