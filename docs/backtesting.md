@@ -1,0 +1,18 @@
+# Portfolio backtesting (research only)
+
+Run the simulator on daily signal rows. Signals created from a close are eligible for execution at the next available session open, never on the same close.
+
+## Execution assumptions
+
+- Market entries and signal exits fill at the next session open with configurable adverse slippage.
+- Commission is charged per share on both sides.
+- Initial protective stop is entry minus a configurable ATR multiple, using ATR available at the signal close.
+- Daily low triggers the stop; a gap below the stop fills from the worse opening price, then applies adverse slippage.
+- Open positions are marked to close. Remaining positions are liquidated at the final close and labeled `end_of_test`.
+- Entry sizing is passed through the independent risk engine.
+
+## Outputs and limitations
+
+The CLI writes an equity curve and trade log plus summary metrics (return, maximum drawdown, trade count, win rate, annualized daily Sharpe, and a simple equal-weight mean-close benchmark). The benchmark is a rough reference, not a investable total-return benchmark.
+
+This first version does not model dividends, splits, borrow, delisted securities, market impact, partial fills, taxes, cross-asset currency, survivorship bias, or point-in-time universe membership. The risk engine's daily/weekly shutdown inputs are based on marked equity snapshots and are preliminary. Do not interpret the results as evidence of profitability. Validate data quality, corporate actions, universe selection, and walk-forward periods before drawing conclusions.
