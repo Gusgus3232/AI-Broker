@@ -10,7 +10,7 @@ Example:
 .\.venv\Scripts\python.exe -m ai_broker.cli download-bars --symbols AAPL,MSFT,NVDA --start 2018-01-01 --end 2026-12-22
 ```
 
-The end date is exclusive. The output is a canonical CSV containing raw, unadjusted OHLCV, a separate corporate-actions CSV, and a JSON provenance sidecar. Raw OHLC is required by the portfolio simulator when applying splits and dividends; adjusted OHLC plus the action ledger would double-count those events. Provider-reported raw prices still do not guarantee executable historical fills. Volume is provider-reported.
+The end date is exclusive. The output includes raw, unadjusted OHLCV (`data/raw/provider_bars.csv`), adjusted research OHLCV (`data/processed/adjusted_bars.csv`), a separate corporate-actions CSV, and a JSON provenance sidecar. Build indicators and signals from adjusted research bars. For portfolio simulation, pass the raw file as `--execution-bars` and the action ledger as `--actions`; the engine converts signal-day ATR to the raw-price basis. Raw provider prices still do not guarantee executable historical fills. Volume is provider-reported.
 
 ## Asymmetric catalyst-driven research direction
 
@@ -26,4 +26,4 @@ A high upside/downside ratio alone is not an edge. The strategy must estimate bo
 
 ## Data limitations
 
-Yahoo/yfinance history is not point-in-time. It can be revised, may have rate limits or gaps, and does not provide a complete historical tradable universe or delisted names. The adapter now exports raw OHLC and a separate split/dividend ledger for portfolio accounting. Adjusted close remains useful for research indicators, but must not be mixed with raw-price corporate-action accounting. Verify licensing/terms. Do not use this dataset alone to claim a strategy is profitable or unbiased.
+Yahoo/yfinance history is not point-in-time. It can be revised, may have rate limits or gaps, and does not provide a complete historical tradable universe or delisted names. The adapter exports distinct raw and adjusted OHLCV files. Use adjusted bars for feature generation and raw bars plus the split/dividend ledger for backtests; do not apply the action ledger to adjusted execution prices. Verify licensing/terms. Do not use this dataset alone to claim a strategy is profitable or unbiased.
