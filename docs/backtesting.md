@@ -38,3 +38,16 @@ folds = run_walk_forward(signals, BacktestConfig(), train_sessions=252, test_ses
 Earlier rows are retained only as warm-up context with trading actions suppressed; trades are permitted only in each out-of-sample test window. These folds validate a fixed strategy; they do not train or tune a model. Parameter selection must occur only inside each training window and be frozen before its test window.
 
 The Yahoo adapter exports adjusted research bars separately from raw execution bars and the action ledger. Pass raw bars through `execution_bars` and actions through `corporate_actions`, or use CLI `--execution-bars` and `--actions`. Splits and dividends are applied only to positions held before the ex-date open. This remains a simplified daily-bar accounting model: provider action data can be revised, taxes and withholding are omitted, and execution prices remain estimates.
+
+
+## Symbol concentration sensitivity
+
+Use `backtest --exclude-symbol` to rerun the same portfolio simulation after removing one or more symbols from the signal universe. The CLI removes those symbols consistently from signals, raw execution bars, and corporate actions. This is a diagnostic sensitivity check, not a replacement for testing on a broader point-in-time universe.
+
+For example, to test whether the historical result depends heavily on NVDA, preserve the original outputs and write the exclusion run to separate files:
+
+```powershell
+.\.venv\Scripts\python.exe -m ai_broker.cli backtest --input data/processed/signals.csv --execution-bars data/raw/provider_bars.csv --actions data/raw/corporate_actions.csv --exclude-symbol NVDA --equity-output artifacts/equity_curve_without_nvda.csv --trades-output artifacts/trades_without_nvda.csv
+```
+
+Compare final equity, total return, maximum drawdown, trade count, win rate, and Sharpe with the full-universe run. The same initial equity, cost assumptions, risk limits, and dates are retained. Excluding a symbol also changes portfolio competition for cash and risk capacity, so the resulting trades in the remaining symbols may differ from the original run.
