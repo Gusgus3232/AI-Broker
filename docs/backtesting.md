@@ -51,3 +51,10 @@ For example, to test whether the historical result depends heavily on NVDA, pres
 ```
 
 Compare final equity, total return, maximum drawdown, trade count, win rate, and Sharpe with the full-universe run. The same initial equity, cost assumptions, risk limits, and dates are retained. Excluding a symbol also changes portfolio competition for cash and risk capacity, so the resulting trades in the remaining symbols may differ from the original run.
+
+
+## Short holding-period diagnostics
+
+Run `holding-period-analysis` to measure forward returns for 1, 2, 3, 5, and 10 trading sessions after each `ENTER_LONG` signal. Entry is the next available session open; exit is the close after the requested number of sessions. The report includes per-signal observations and a horizon summary, with configurable per-side slippage and per-share commissions.
+
+This is an event-level diagnostic, not a portfolio backtest: observations can overlap, it does not apply the portfolio risk engine, stops, cash constraints, or corporate-action cash accounting, and incomplete forward windows are omitted. It uses the supplied signal OHLC price basis. Use adjusted research prices for this diagnostic and interpret the results as exploratory evidence only.
