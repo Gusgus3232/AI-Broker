@@ -13,12 +13,28 @@ Run the simulator on daily signal rows. Signals created from a close are eligibl
 
 ## Outputs and limitations
 
-The CLI writes an equity curve and trade log plus summary metrics (return, maximum drawdown, trade count, win rate, annualized daily Sharpe, and a simple equal-weight mean-close benchmark). The benchmark is a rough reference, not a investable total-return benchmark.
+The CLI writes an equity curve and trade log plus summary metrics. The Python API accepts a separate benchmark DataFrame with `date` and `close` columns; use an investable proxy such as SPY with a consistent adjusted-total-return series. Without that argument, `benchmark_return_pct` is null rather than presenting an arbitrary average of unrelated stock prices as a benchmark. The CLI does not yet expose a benchmark-file argument.
 
-This first version does not model dividends, splits, borrow, delisted securities, market impact, partial fills, taxes, cross-asset currency, survivorship bias, or point-in-time universe membership. Daily loss is measured from the prior session's closing equity to current session's open equity; weekly loss is measured from the prior week's final available close to the current open. These limits block new entries but do not automatically liquidate existing positions. Drawdown is measured from the running equity peak. Do not interpret the results as evidence of profitability. Validate data quality, corporate actions, universe selection, and walk-forward periods before drawing conclusions.
+Available cash is enforced at entry, including entry commissions; risk-approved quantity is reduced to the affordable whole-share quantity, and entries with no affordable shares are skipped. This version does not yet model dividends, splits, borrow, delisted securities, market impact, partial fills, taxes, cross-asset currency, survivorship bias, or point-in-time universe membership. The strategy generator remains a signal-intent generator and assumes an entry signal becomes a position before fill confirmation. The backtest tracks actual filled positions independently, so rejected entries do not create phantom backtest positions, but signal-generation feedback/reconciliation is not yet implemented. Daily loss is measured from the prior session's closing equity to current session's open equity; weekly loss is measured from the prior week's final available close to the current open. These limits block new entries but do not automatically liquidate existing positions. Drawdown is measured from the running equity peak. Do not interpret the results as evidence of profitability. Validate data quality, corporate actions, universe selection, and walk-forward periods before drawing conclusions.
 
 ## Risk-limit validation
 
 The backtest checks daily loss from the prior session close, weekly loss from the prior week's final close, and drawdown from the running equity peak before approving pending entries. A breached threshold blocks new entries; it does not automatically liquidate existing positions. End-of-test liquidation applies exit slippage and commission, records each remaining trade as `end_of_test`, and updates final equity and maximum drawdown to include liquidation costs.
 
 Automated tests cover a daily gap-stop breach, accumulated weekly losses, a portfolio drawdown threshold, and final liquidation accounting. These are software-behavior checks, not evidence that the illustrative risk settings are optimal or that losses are capped: gaps, liquidity, and execution conditions can produce larger losses.
+
+
+## Walk-forward validation
+
+The `ai_broker.backtesting.walk_forward` module provides expanding chronological folds:
+
+```python
+from ai_broker.backtesting.engine import BacktestConfig
+from ai_broker.backtesting.walk_forward import run_walk_forward
+
+folds = run_walk_forward(signals, BacktestConfig(), train_sessions=252, test_sessions=63)
+```
+
+Earlier rows are retained only as warm-up context with trading actions suppressed; trades are permitted only in each out-of-sample test window. These folds validate a fixed strategy; they do not train or tune a model. Parameter selection must occur only inside each training window and be frozen before its test window.
+
+Corporate-action accounting is not yet wired into the backtest. Do not combine the Yahoo adapter's adjusted OHLC bars with its separate action ledger, as that would double-count adjustments. A raw-price/action-aware data path must be completed and validated before split/dividend backtests are relied upon.
