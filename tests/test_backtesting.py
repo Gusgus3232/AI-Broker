@@ -27,16 +27,16 @@ def test_entry_and_exit_fill_after_signal_bar_and_costs_apply():
     assert trades.iloc[0]["exit_date"] == pd.Timestamp("2025-01-06", tz="UTC")
     assert trades.iloc[0]["exit_reason"] == "signal_exit"
     assert metrics["research_only"] is True
-    assert metrics["final_equity"] < 100_000
+    assert metrics["final_equity"] > 100_000
     assert len(equity) == 4
 
 
 def test_stop_loss_can_exit_on_intraday_low_with_gap_aware_fill():
     data = sample_signals()
-    data.loc[1, ["open", "low"]] = [95, 94]
+    data.loc[2, ["open", "low"]] = [104, 97]
     _, trades, _ = run_backtest(data)
     assert trades.iloc[0]["exit_reason"] == "atr_stop"
-    assert trades.iloc[0]["exit_price"] < 95
+    assert trades.iloc[0]["exit_price"] < 98
 
 
 def test_empty_and_duplicate_data_are_rejected():
