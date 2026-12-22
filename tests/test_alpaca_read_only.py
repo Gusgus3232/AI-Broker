@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import json
 import os
-from datetime import UTC, datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from urllib.error import HTTPError
 from urllib.parse import parse_qs, urlparse
 
@@ -117,11 +117,11 @@ def test_quote_validation_accepts_fresh_complete_two_sided_quote():
     ],
 )
 def test_quote_validation_rejects_bad_quotes(quote, reason):
-    assert validate_quote(quote, now=datetime(2026, 12, 22, tzinfo=timezone.utc))[1] == reason
+    assert validate_quote(quote, now=datetime(2026, 12, 22, tzinfo=UTC))[1] == reason
 
 
 def test_quote_validation_rejects_stale_quote():
-    now = datetime(2026, 12, 22, tzinfo=timezone.utc)
+    now = datetime(2026, 12, 22, tzinfo=UTC)
     quote = {
         "bp": 100.0,
         "ap": 100.1,
@@ -135,7 +135,7 @@ def test_quote_validation_rejects_stale_quote():
 
 
 def test_quote_validation_rejects_future_quote():
-    now = datetime(2026, 12, 22, tzinfo=timezone.utc)
+    now = datetime(2026, 12, 22, tzinfo=UTC)
     quote = {
         "bp": 100.0,
         "ap": 100.1,
