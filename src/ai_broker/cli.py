@@ -3,6 +3,8 @@ from __future__ import annotations
 
 import argparse
 import sys
+import time
+from datetime import datetime, timezone
 from pathlib import Path
 
 import pandas as pd
@@ -12,6 +14,8 @@ from ai_broker.backtesting.holding_period import analyze_holding_periods
 from ai_broker.data.alpaca_read_only import (
     AlpacaConnectionError,
     AlpacaReadOnlyClient,
+    DEFAULT_SYMBOLS,
+    validate_quote,
 )
 from ai_broker.data.csv_bars import MarketDataError, import_csv, load_and_validate_csv
 from ai_broker.data.yahoo_history import download_daily_bars
@@ -74,6 +78,13 @@ def main() -> None:
     subparsers.add_parser(
         "alpaca-check", help="Read Alpaca paper account and IEX quotes (read-only)"
     )
+    watch_parser = subparsers.add_parser(
+        "alpaca-watch", help="Poll and validate latest Alpaca IEX quotes (read-only)"
+    )
+    watch_parser.add_argument("--symbols", default=",".join(DEFAULT_SYMBOLS))
+    watch_parser.add_argument("--interval-seconds", type=float, default=5.0)
+    watch_parser.add_argument("--duration-seconds", type=float, default=60.0)
+    watch_parser.add_argument("--max-quote-age-seconds", type=float, default=30.0)
     importer = subparsers.add_parser(
         "import-csv", help="Validate and normalize daily OHLCV CSV"
     )
@@ -182,6 +193,57 @@ def main() -> None:
                 f"timestamp={quote.get('t', 'n/a')}"
             )
         print("Trading capability: disabled; this command performs GET requests only.")
+        return
+    if args.command == "alpaca-watch":
+        if (
+            args.interval_seconds <= 0
+            or args.duration_seconds <= 0
+            or args.max_quote_age_seconds <= 0
+        ):
+            parser.error("poll interval, duration, and maximum quote age must be positive")
+        symbols = tuple(
+            sorted({item.strip().upper() for item in args.symbols.split(",") if item.strip()})
+        )
+        if not symbols:
+            parser.error("provide at least one symbol")
+        try:
+            client = AlpacaReadOnlyClient.from_environment()
+            print("Polling Alpaca IEX quotes (read-only; no orders submitted).")
+            print(
+                f"Symbols: {', '.join(symbols)} | interval: {args.interval_seconds}s "
+                f"| duration: {args.duration_seconds}s "
+                f"| max age: {args.max_quote_age_seconds}s"
+            )
+            deadline = time.monotonic() + args.duration_seconds
+            poll_number = 0
+            while True:
+                poll_number += 1
+                now = datetime.now(timezone.utc)
+                quotes = client.get_latest_quotes(symbols)
+                print(f"Poll {poll_number} at {now.isoformat()}:")
+                for symbol in symbols:
+                    quote = quotes.get(symbol)
+                    valid, reason = validate_quote(
+                        quote,
+                        max_age_seconds=args.max_quote_age_seconds,
+                        now=now,
+                    )
+                    if valid:
+                        print(
+                            f"  {symbol}: VALID bid={float(quote['bp']):.4f} "
+                            f"ask={float(quote['ap']):.4f} "
+                            f"timestamp={quote['t']}"
+                        )
+                    else:
+                        print(f"  {symbol}: REJECTED ({reason})")
+                remaining = deadline - time.monotonic()
+                if remaining <= 0:
+                    break
+                time.sleep(min(args.interval_seconds, remaining))
+        except AlpacaConnectionError as exc:
+            print(f"Alpaca quote polling failed: {exc}", file=sys.stderr)
+            raise SystemExit(2) from exc
+        print("Polling finished. Quote validation only; trading remains disabled.")
         return
     if args.command == "download-bars":
         try:
