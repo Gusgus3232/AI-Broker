@@ -59,7 +59,7 @@ class AlpacaReadOnlyClient:
         self._timeout = timeout
 
     @classmethod
-    def from_environment(cls, env_path: str | Path = ".env") -> "AlpacaReadOnlyClient":
+    def from_environment(cls, env_path: str | Path = ".env") -> AlpacaReadOnlyClient:
         load_local_env(env_path)
         return cls(
             os.getenv("ALPACA_PAPER_API_KEY", ""),
@@ -108,7 +108,9 @@ class AlpacaReadOnlyClient:
 
     def get_latest_quotes(self, symbols: tuple[str, ...] = DEFAULT_SYMBOLS) -> dict:
         """Read latest IEX quotes; the feed is fixed to the free-tier IEX feed."""
-        normalized = tuple(sorted({symbol.strip().upper() for symbol in symbols if symbol.strip()}))
+        normalized = tuple(
+            sorted({symbol.strip().upper() for symbol in symbols if symbol.strip()})
+        )
         if not normalized:
             raise AlpacaConnectionError("Provide at least one ticker symbol.")
         result = self._get_json(
