@@ -1,0 +1,192 @@
+"""Chronological, research-only daily-bar portfolio backtest."""
+from __future__ import annotations
+
+from dataclasses import asdict, dataclass
+
+import pandas as pd
+
+from ai_broker.risk.engine import OpenPosition, RiskConfig, evaluate_entry
+
+
+@dataclass(frozen=True)
+class BacktestConfig:
+    initial_equity: float = 100_000.0
+    slippage_bps: float = 5.0
+    commission_per_share: float = 0.005
+    stop_atr_multiple: float = 2.0
+    risk: RiskConfig = RiskConfig()
+
+
+def run_backtest(signals: pd.DataFrame, config: BacktestConfig = BacktestConfig()) -> tuple[pd.DataFrame, pd.DataFrame, dict]:
+    """Replay close-generated signals at the following session open.
+
+    ATR known at signal close defines an initial long stop. Stops trigger on
+    daily lows and fill at the worse of the open or stop, less slippage.
+    Remaining positions are liquidated at the final close for reporting.
+    """
+    required = {"date", "symbol", "open", "high", "low", "close", "atr_14", "signal_action"}
+    missing = sorted(required - set(signals.columns))
+    if missing:
+        raise ValueError(f"Missing backtest columns: {', '.join(missing)}")
+    if signals.empty:
+        raise ValueError("Cannot backtest an empty signal dataset.")
+    frame = signals.copy()
+    frame["date"] = pd.to_datetime(frame["date"], errors="coerce", utc=True)
+    if frame["date"].isna().any():
+        raise ValueError("Backtest contains invalid dates.")
+    frame["symbol"] = frame["symbol"].astype("string").str.strip().str.upper()
+    for col in ("open", "high", "low", "close", "atr_14"):
+        frame[col] = pd.to_numeric(frame[col], errors="coerce")
+    if frame[["open", "high", "low", "close"]].isna().any().any():
+        raise ValueError("Backtest OHLC values must be present and numeric.")
+    if (frame[["open", "high", "low", "close"]] <= 0).any().any():
+        raise ValueError("Backtest OHLC prices must be positive.")
+    if frame.duplicated(["date", "symbol"]).any():
+        raise ValueError("Backtest contains duplicate date/symbol rows.")
+    frame = frame.sort_values(["date", "symbol"], kind="stable")
+    if not 0 <= config.slippage_bps < 10_000 or config.commission_per_share < 0:
+        raise ValueError("Invalid transaction cost configuration.")
+    if config.initial_equity <= 0 or config.stop_atr_multiple <= 0:
+        raise ValueError("Initial equity and ATR multiple must be positive.")
+
+    slip = config.slippage_bps / 10_000
+    cash = config.initial_equity
+    positions: dict[str, dict] = {}
+    pending: dict[str, tuple[str, float]] = {}
+    trades: list[dict] = []
+    equity_rows: list[dict] = []
+    peak_equity = config.initial_equity
+    day_start_equity = config.initial_equity
+    week_start_equity = config.initial_equity
+    prior_week = None
+
+    for date, day in frame.groupby("date", sort=True):
+        week = date.isocalendar().week
+        if prior_week != (date.isocalendar().year, week):
+            week_start_equity = cash + sum(p["qty"] * p["last_close"] for p in positions.values())
+            prior_week = (date.isocalendar().year, week)
+        current_marks = {r.symbol: r.close for r in day.itertuples()}
+        equity_before = cash + sum(
+            p["qty"] * current_marks.get(symbol, p["last_close"])
+            for symbol, p in positions.items()
+        )
+        day_start_equity = equity_before if not equity_rows else day_start_equity
+        daily_loss = max(0.0, (day_start_equity - equity_before) / day_start_equity)
+        weekly_loss = max(0.0, (week_start_equity - equity_before) / week_start_equity)
+        drawdown = max(0.0, (peak_equity - equity_before) / peak_equity)
+        rows = {r.symbol: r for r in day.itertuples()}
+
+        # Existing protective stops are evaluated before scheduled signal exits.
+        for symbol in list(positions):
+            if symbol not in rows:
+                continue
+            row = rows[symbol]
+            pos = positions[symbol]
+            if row.low <= pos["stop"]:
+                raw_exit = min(row.open, pos["stop"])
+                fill = raw_exit * (1 - slip)
+                fee = pos["qty"] * config.commission_per_share
+                cash += pos["qty"] * fill - fee
+                pnl = (fill - pos["entry"]) * pos["qty"] - pos["entry_fee"] - fee
+                trades.append({"symbol": symbol, "entry_date": pos["entry_date"], "exit_date": date,
+                               "quantity": pos["qty"], "entry_price": pos["entry"],
+                               "exit_price": fill, "pnl": pnl, "exit_reason": "atr_stop"})
+                del positions[symbol]
+                pending.pop(symbol, None)
+
+        # Pending exits from the prior close fill at today's open.
+        for symbol, (action, _) in list(pending.items()):
+            if action == "EXIT_LONG" and symbol in positions and symbol in rows:
+                row = rows[symbol]
+                pos = positions.pop(symbol)
+                fill = row.open * (1 - slip)
+                fee = pos["qty"] * config.commission_per_share
+                cash += pos["qty"] * fill - fee
+                pnl = (fill - pos["entry"]) * pos["qty"] - pos["entry_fee"] - fee
+                trades.append({"symbol": symbol, "entry_date": pos["entry_date"], "exit_date": date,
+                               "quantity": pos["qty"], "entry_price": pos["entry"],
+                               "exit_price": fill, "pnl": pnl, "exit_reason": "signal_exit"})
+                pending.pop(symbol, None)
+
+        # Pending entries from the prior close are risk checked at today's open.
+        for symbol, (action, atr) in list(pending.items()):
+            if action != "ENTER_LONG" or symbol not in rows or symbol in positions:
+                continue
+            row = rows[symbol]
+            entry = row.open * (1 + slip)
+            stop = entry - config.stop_atr_multiple * atr
+            if pd.isna(atr) or atr <= 0 or stop <= 0:
+                pending.pop(symbol, None)
+                continue
+            equity_now = cash + sum(p["qty"] * rows[s].open if s in rows else p["qty"] * p["last_close"] for s, p in positions.items())
+            open_risk = tuple(OpenPosition(s, p["qty"], p["entry"], p["stop"]) for s, p in positions.items())
+            decision = evaluate_entry(
+                symbol=symbol, entry_price=entry, stop_price=stop, equity=equity_now,
+                positions=open_risk, daily_loss_pct=daily_loss, weekly_loss_pct=weekly_loss,
+                drawdown_pct=drawdown, config=config.risk,
+            )
+            if decision.approved and decision.quantity > 0:
+                qty = decision.quantity
+                fee = qty * config.commission_per_share
+                cash -= qty * entry + fee
+                positions[symbol] = {"qty": qty, "entry": entry, "stop": stop,
+                                     "entry_date": date, "entry_fee": fee, "last_close": row.close}
+            pending.pop(symbol, None)
+
+        # Record signals at today's close for execution no earlier than next session.
+        for row in day.itertuples():
+            if row.signal_action in ("ENTER_LONG", "EXIT_LONG"):
+                pending[row.symbol] = (row.signal_action, row.atr_14)
+
+        for symbol, pos in positions.items():
+            if symbol in rows:
+                pos["last_close"] = rows[symbol].close
+        equity = cash + sum(p["qty"] * p["last_close"] for p in positions.values())
+        peak_equity = max(peak_equity, equity)
+        if not equity_rows:
+            day_start_equity = equity
+        equity_rows.append({"date": date, "equity": equity, "cash": cash,
+                            "open_positions": len(positions),
+                            "drawdown_pct": (peak_equity - equity) / peak_equity})
+
+    # Mark remaining positions to the last available close; explicitly classify these exits.
+    if equity_rows:
+        last_date = frame["date"].max()
+        last_rows = frame[frame["date"] == last_date].set_index("symbol")
+        for symbol, pos in list(positions.items()):
+            if symbol not in last_rows.index:
+                continue
+            fill = float(last_rows.loc[symbol, "close"]) * (1 - slip)
+            fee = pos["qty"] * config.commission_per_share
+            cash += pos["qty"] * fill - fee
+            pnl = (fill - pos["entry"]) * pos["qty"] - pos["entry_fee"] - fee
+            trades.append({"symbol": symbol, "entry_date": pos["entry_date"], "exit_date": last_date,
+                           "quantity": pos["qty"], "entry_price": pos["entry"],
+                           "exit_price": fill, "pnl": pnl, "exit_reason": "end_of_test"})
+        positions.clear()
+        equity_rows[-1]["equity"] = cash
+        equity_rows[-1]["cash"] = cash
+        equity_rows[-1]["open_positions"] = 0
+
+    equity_curve = pd.DataFrame(equity_rows)
+    trade_log = pd.DataFrame(trades, columns=[
+        "symbol", "entry_date", "exit_date", "quantity", "entry_price",
+        "exit_price", "pnl", "exit_reason",
+    ])
+    final_equity = float(equity_curve["equity"].iloc[-1])
+    total_return = final_equity / config.initial_equity - 1
+    max_drawdown = float(equity_curve["drawdown_pct"].max())
+    daily_returns = equity_curve["equity"].pct_change().dropna()
+    sharpe = float((daily_returns.mean() / daily_returns.std()) * (252 ** 0.5)) if len(daily_returns) > 1 and daily_returns.std() > 0 else 0.0
+    metrics = {
+        "initial_equity": config.initial_equity, "final_equity": final_equity,
+        "total_return_pct": total_return * 100, "max_drawdown_pct": max_drawdown * 100,
+        "trade_count": len(trade_log), "win_rate_pct": float((trade_log["pnl"] > 0).mean() * 100) if len(trade_log) else 0.0,
+        "sharpe_daily_annualized": sharpe,
+        "benchmark_return_pct": (float(frame.groupby("date")["close"].mean().iloc[-1]) /
+                                 float(frame.groupby("date")["close"].mean().iloc[0]) - 1) * 100,
+        "cost_model": {"slippage_bps_per_side": config.slippage_bps,
+                       "commission_per_share": config.commission_per_share},
+        "research_only": True,
+    }
+    return equity_curve, trade_log, metrics
