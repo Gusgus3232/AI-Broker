@@ -9,3 +9,6 @@ Run from the repository root with the virtual environment active:
     python -m ai_broker.cli import-csv --input data/raw/sample_bars.csv --output data/processed/bars.csv
 
 A successful import confirms only schema and basic OHLCV consistency. It does not establish data accuracy, completeness, corporate-action adjustment, exchange-calendar coverage, licensing, or point-in-time universe integrity. These must be addressed before strategy research or backtesting.
+
+
+For automated historical downloads, see [historical data provider](historical_data.md). The downloader preserves provider provenance and corporate-action events separately.
