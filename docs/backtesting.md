@@ -16,3 +16,9 @@ Run the simulator on daily signal rows. Signals created from a close are eligibl
 The CLI writes an equity curve and trade log plus summary metrics (return, maximum drawdown, trade count, win rate, annualized daily Sharpe, and a simple equal-weight mean-close benchmark). The benchmark is a rough reference, not a investable total-return benchmark.
 
 This first version does not model dividends, splits, borrow, delisted securities, market impact, partial fills, taxes, cross-asset currency, survivorship bias, or point-in-time universe membership. Daily loss is measured from the prior session's closing equity to current session's open equity; weekly loss is measured from the prior week's final available close to the current open. These limits block new entries but do not automatically liquidate existing positions. Drawdown is measured from the running equity peak. Do not interpret the results as evidence of profitability. Validate data quality, corporate actions, universe selection, and walk-forward periods before drawing conclusions.
+
+## Risk-limit validation
+
+The backtest checks daily loss from the prior session close, weekly loss from the prior week's final close, and drawdown from the running equity peak before approving pending entries. A breached threshold blocks new entries; it does not automatically liquidate existing positions. End-of-test liquidation applies exit slippage and commission, records each remaining trade as `end_of_test`, and updates final equity and maximum drawdown to include liquidation costs.
+
+Automated tests cover a daily gap-stop breach, accumulated weekly losses, a portfolio drawdown threshold, and final liquidation accounting. These are software-behavior checks, not evidence that the illustrative risk settings are optimal or that losses are capped: gaps, liquidity, and execution conditions can produce larger losses.
