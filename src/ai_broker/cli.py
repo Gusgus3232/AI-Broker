@@ -9,6 +9,7 @@ import pandas as pd
 
 from ai_broker.data.csv_bars import MarketDataError, import_csv, load_and_validate_csv
 from ai_broker.features.technical import build_features
+from ai_broker.risk.engine import evaluate_entry
 from ai_broker.strategies.momentum_volume import generate_signals
 
 
@@ -37,10 +38,38 @@ def main() -> None:
     signal_parser.add_argument(
         "--output", default="data/processed/signals.csv", help="Signal output path"
     )
+    risk_parser = subparsers.add_parser(
+        "evaluate-risk", help="Evaluate one hypothetical long entry (no order submitted)"
+    )
+    risk_parser.add_argument("--symbol", required=True)
+    risk_parser.add_argument("--entry", required=True, type=float)
+    risk_parser.add_argument("--stop", required=True, type=float)
+    risk_parser.add_argument("--equity", required=True, type=float)
+    risk_parser.add_argument("--daily-loss-pct", type=float, default=0.0)
+    risk_parser.add_argument("--weekly-loss-pct", type=float, default=0.0)
+    risk_parser.add_argument("--drawdown-pct", type=float, default=0.0)
     args = parser.parse_args()
     if args.command in (None, "status"):
         print("AI Broker research pipeline: CSV import, features, and baseline signals.")
         print("Mode: research only; live trading disabled.")
+        return
+    if args.command == "evaluate-risk":
+        decision = evaluate_entry(
+            symbol=args.symbol,
+            entry_price=args.entry,
+            stop_price=args.stop,
+            equity=args.equity,
+            daily_loss_pct=args.daily_loss_pct,
+            weekly_loss_pct=args.weekly_loss_pct,
+            drawdown_pct=args.drawdown_pct,
+        )
+        print("Risk evaluation complete (research only; no order submitted).")
+        print(f"Approved: {decision.approved}")
+        print(f"Symbol: {decision.symbol}")
+        print(f"Quantity: {decision.quantity}")
+        print(f"Estimated position value: {decision.estimated_position_value:.2f}")
+        print(f"Estimated planned risk: {decision.estimated_planned_risk:.2f}")
+        print(f"Reasons: {', '.join(decision.reasons)}")
         return
     if args.command == "import-csv":
         try:
