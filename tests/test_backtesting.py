@@ -258,3 +258,9 @@ def test_corporate_actions_reject_duplicate_symbol_date_rows():
     ])
     with pytest.raises(ValueError, match="duplicate"):
         run_backtest(corporate_action_scenario(), corporate_actions=actions)
+
+
+
+def test_benchmark_metric_is_null_when_no_benchmark_is_supplied():
+    _, _, metrics = run_backtest(sample_signals())
+    assert metrics["benchmark_return_pct"] is None
