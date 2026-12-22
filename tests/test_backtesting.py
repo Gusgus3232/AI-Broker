@@ -204,3 +204,57 @@ def test_walk_forward_rejects_insufficient_history():
     dates = pd.Series(pd.date_range("2025-01-01", periods=5, freq="B", tz="UTC"))
     with pytest.raises(ValueError, match="Not enough"):
         make_walk_forward_splits(dates, train_sessions=4, test_sessions=2)
+
+
+
+def corporate_action_scenario() -> pd.DataFrame:
+    dates = pd.date_range("2025-01-06", periods=3, freq="B", tz="UTC")
+    return pd.DataFrame([
+        {"date": dates[0], "symbol": "AAA", "open": 100, "high": 101,
+         "low": 99, "close": 100, "atr_14": 2, "signal_action": "ENTER_LONG"},
+        {"date": dates[1], "symbol": "AAA", "open": 100, "high": 101,
+         "low": 99, "close": 100, "atr_14": 2, "signal_action": "HOLD"},
+        {"date": dates[2], "symbol": "AAA", "open": 50, "high": 51,
+         "low": 49, "close": 50, "atr_14": 1, "signal_action": "HOLD"},
+    ])
+
+
+def test_split_adjusts_position_quantity_and_cost_basis():
+    actions = pd.DataFrame([{
+        "date": pd.Timestamp("2025-01-08", tz="UTC"),
+        "symbol": "AAA",
+        "dividend": 0.0,
+        "stock_split": 2.0,
+    }])
+    _, trades, _ = run_backtest(
+        corporate_action_scenario(), corporate_actions=actions
+    )
+
+    assert trades.iloc[0]["quantity"] == 200
+    assert trades.iloc[0]["entry_price"] == pytest.approx(50.0)
+    assert trades.iloc[0]["exit_price"] == pytest.approx(50.0, rel=0.001)
+
+
+def test_dividend_is_credited_to_cash_for_shares_held_before_ex_date():
+    data = corporate_action_scenario()
+    dividend = pd.DataFrame([{
+        "date": pd.Timestamp("2025-01-08", tz="UTC"),
+        "symbol": "AAA",
+        "dividend": 1.0,
+        "stock_split": 0.0,
+    }])
+    _, _, with_dividend = run_backtest(data, corporate_actions=dividend)
+    _, _, without_dividend = run_backtest(data)
+
+    assert with_dividend["final_equity"] - without_dividend["final_equity"] == (
+        pytest.approx(100.0)
+    )
+
+
+def test_corporate_actions_reject_duplicate_symbol_date_rows():
+    actions = pd.DataFrame([
+        {"date": "2025-01-08", "symbol": "AAA", "dividend": 1, "stock_split": 0},
+        {"date": "2025-01-08", "symbol": "AAA", "dividend": 0, "stock_split": 2},
+    ])
+    with pytest.raises(ValueError, match="duplicate"):
+        run_backtest(corporate_action_scenario(), corporate_actions=actions)
