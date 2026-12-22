@@ -10,7 +10,7 @@ import pandas as pd
 from ai_broker.backtesting.engine import BacktestConfig, run_backtest
 from ai_broker.backtesting.holding_period import analyze_holding_periods
 from ai_broker.data.csv_bars import MarketDataError, import_csv, load_and_validate_csv
-from ai_broker.data.yahoo_history import download_daily_bars
+from ai_broker.data.alpaca_read_only import (\n    AlpacaConnectionError,\n    AlpacaReadOnlyClient,\n)\nfrom ai_broker.data.yahoo_history import download_daily_bars
 from ai_broker.features.technical import build_features
 from ai_broker.risk.engine import evaluate_entry
 from ai_broker.strategies.momentum_volume import generate_signals
@@ -67,7 +67,7 @@ def main() -> None:
     parser = argparse.ArgumentParser(prog="ai-broker")
     subparsers = parser.add_subparsers(dest="command")
     subparsers.add_parser("status", help="Show current system safety status")
-    importer = subparsers.add_parser(
+    subparsers.add_parser(\n        "alpaca-check", help="Read Alpaca paper account and IEX quotes (read-only)"\n    )\n    importer = subparsers.add_parser(
         "import-csv", help="Validate and normalize daily OHLCV CSV"
     )
     importer.add_argument("--input", required=True, help="Path to source CSV")
@@ -145,6 +145,36 @@ def main() -> None:
     if args.command in (None, "status"):
         print("AI Broker research pipeline: CSV import, features, and baseline signals.")
         print("Mode: research only; live trading disabled.")
+        return
+    if args.command == "alpaca-check":
+        try:
+            client = AlpacaReadOnlyClient.from_environment()
+            snapshot = client.connection_snapshot()
+        except AlpacaConnectionError as exc:
+            print(f"Alpaca connection failed: {exc}", file=sys.stderr)
+            raise SystemExit(2) from exc
+        account = snapshot["account"]
+        print("Alpaca paper connection successful (read-only; no orders submitted).")
+        print(f"Account status: {account.get('status', 'unavailable')}")
+        for field in ("currency", "cash", "buying_power", "equity", "portfolio_value"):
+            if field in account:
+                print(f"{field}: {account[field]}")
+        print(f"Open positions: {len(snapshot['positions'])}")
+        for position in snapshot["positions"]:
+            print(
+                f"  {position.get('symbol', '?')}: "
+                f"qty={position.get('qty', '?')} "
+                f"side={position.get('side', '?')} "
+                f"market_value={position.get('market_value', '?')}"
+            )
+        print("Latest IEX quotes:")
+        for symbol, quote in sorted(snapshot["quotes"].items()):
+            print(
+                f"  {symbol}: bid={quote.get('bp', 'n/a')} "
+                f"ask={quote.get('ap', 'n/a')} "
+                f"timestamp={quote.get('t', 'n/a')}"
+            )
+        print("Trading capability: disabled; this command performs GET requests only.")
         return
     if args.command == "download-bars":
         try:
