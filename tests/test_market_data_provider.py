@@ -10,7 +10,6 @@ from ai_broker.data.yahoo_history import (
     normalize_history,
 )
 
-
 def provider_frame() -> pd.DataFrame:
     index = pd.date_range("2024-01-02", periods=3, freq="B")
     return pd.DataFrame({
@@ -20,7 +19,6 @@ def provider_frame() -> pd.DataFrame:
         "Dividends": [0.0, 0.5, 0.0], "Stock Splits": [0.0, 0.0, 2.0],
     }, index=index)
 
-
 def test_normalize_preserves_raw_ohlc_and_separate_actions():
     bars, actions = normalize_history(provider_frame(), ["AAA"])
     assert bars.loc[0, "close"] == pytest.approx(10.0)
@@ -28,13 +26,11 @@ def test_normalize_preserves_raw_ohlc_and_separate_actions():
     assert len(actions) == 2
     assert set(actions["symbol"]) == {"AAA"}
 
-
 def test_normalize_handles_multi_ticker_columns():
     raw = pd.concat({"AAA": provider_frame(), "BBB": provider_frame()}, axis=1)
     bars, _ = normalize_history(raw, ["AAA", "BBB"])
     assert bars["symbol"].nunique() == 2
     assert len(bars) == 6
-
 
 def test_download_writes_bars_actions_and_provenance(tmp_path):
     def fake_downloader(**kwargs):
@@ -54,7 +50,6 @@ def test_download_writes_bars_actions_and_provenance(tmp_path):
     saved = pd.read_csv(output)
     assert list(saved.columns) == ["date", "symbol", "open", "high", "low", "close", "volume"]
 
-
 def test_rejects_empty_ticker_list_and_bad_date_range(tmp_path):
     with pytest.raises(MarketDataError, match="at least one"):
         download_daily_bars([], "2024-01-01", "2024-02-01", tmp_path / "b.csv",
@@ -62,8 +57,6 @@ def test_rejects_empty_ticker_list_and_bad_date_range(tmp_path):
     with pytest.raises(MarketDataError, match="earlier"):
         download_daily_bars(["AAA"], "2024-02-01", "2024-01-01", tmp_path / "b.csv",
                             tmp_path / "a.csv", tmp_path / "m.json")
-
-
 
 def test_adjusted_research_bars_are_exported_separately_from_raw_bars():
     adjusted = normalize_adjusted_bars(provider_frame(), ["AAA"])
