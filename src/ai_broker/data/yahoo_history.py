@@ -96,7 +96,7 @@ def download_daily_bars(
             import yfinance as yf
         except ImportError as exc:
             raise MarketDataError(
-                "yfinance is not installed. Run: python -m pip install -e ".[market-data]""
+                "yfinance is not installed. Run: python -m pip install -e \".[market-data]\""
             ) from exc
         downloader = yf.download
 
