@@ -26,7 +26,7 @@ def risk_limit_scenario() -> pd.DataFrame:
     dates = pd.date_range("2025-01-06", periods=5, freq="B", tz="UTC")
     rows = []
     symbols = ("AAA", "BBB", "CCC", "DDD")
-    closes = (100.0, 99.2, 98.4, 97.6, 97.0)
+    closes = (100.0, 99.5, 98.5, 97.0, 94.0)
     for symbol in symbols:
         for index, date in enumerate(dates):
             price = closes[index]
