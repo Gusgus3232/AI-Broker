@@ -21,6 +21,7 @@ def run_backtest(
     signals: pd.DataFrame,
     config: BacktestConfig = BacktestConfig(),
     benchmark: pd.DataFrame | None = None,
+    corporate_actions: pd.DataFrame | None = None,
 ) -> tuple[pd.DataFrame, pd.DataFrame, dict]:
     """Replay close-generated signals at the following session open.
 
@@ -30,6 +31,7 @@ def run_backtest(
 
     Cash is enforced at each entry, including commissions. An optional
     benchmark must be a separate investable proxy series, such as SPY.
+    Corporate actions are applied before ex-date open processing; bars must be raw.
     """
     if signals.empty:
         raise ValueError("Cannot backtest an empty signal dataset.")
@@ -56,6 +58,36 @@ def run_backtest(
     if config.initial_equity <= 0 or config.stop_atr_multiple <= 0:
         raise ValueError("Initial equity and ATR multiple must be positive.")
 
+    actions_by_date: dict[pd.Timestamp, list[dict]] = {}
+    if corporate_actions is not None:
+        required_actions = {"date", "symbol", "dividend", "stock_split"}
+        missing_actions = sorted(required_actions - set(corporate_actions.columns))
+        if missing_actions:
+            raise ValueError(
+                f"Corporate actions missing columns: {', '.join(missing_actions)}"
+            )
+        actions = corporate_actions.loc[
+            :, ["date", "symbol", "dividend", "stock_split"]
+        ].copy()
+        actions["date"] = pd.to_datetime(actions["date"], errors="coerce", utc=True)
+        actions["symbol"] = actions["symbol"].astype("string").str.strip().str.upper()
+        actions["dividend"] = pd.to_numeric(actions["dividend"], errors="coerce")
+        actions["stock_split"] = pd.to_numeric(actions["stock_split"], errors="coerce")
+        if actions.isna().any().any() or (actions["symbol"] == "").any():
+            raise ValueError("Corporate actions contain invalid values.")
+        if (actions[["dividend", "stock_split"]] < 0).any().any():
+            raise ValueError("Dividends and split ratios cannot be negative.")
+        if actions.duplicated(["date", "symbol"]).any():
+            raise ValueError("Corporate actions contain duplicate date/symbol rows.")
+        for action in actions.itertuples(index=False):
+            if action.stock_split not in (0, 1) and action.stock_split <= 0:
+                raise ValueError("Stock split ratios must be positive.")
+            actions_by_date.setdefault(action.date, []).append({
+                "symbol": action.symbol,
+                "dividend": float(action.dividend),
+                "stock_split": float(action.stock_split),
+            })
+
     slip = config.slippage_bps / 10_000
     cash = config.initial_equity
     positions: dict[str, dict] = {}
@@ -74,6 +106,21 @@ def run_backtest(
             prior_week = week_key
         day_start_equity = prior_close_equity
         rows = {r.symbol: r for r in day.itertuples()}
+
+        # Apply ex-date actions to positions held through the prior close.
+        for action in actions_by_date.get(date, []):
+            symbol = action["symbol"]
+            if symbol not in positions:
+                continue
+            pos = positions[symbol]
+            split_ratio = action["stock_split"]
+            if split_ratio not in (0.0, 1.0):
+                pos["qty"] *= split_ratio
+                pos["entry"] /= split_ratio
+                pos["stop"] /= split_ratio
+                pos["last_close"] /= split_ratio
+            if action["dividend"] > 0:
+                cash += pos["qty"] * action["dividend"]
 
         # Existing protective stops are evaluated before scheduled signal exits.
         for symbol in list(positions):
