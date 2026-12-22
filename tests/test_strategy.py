@@ -97,3 +97,32 @@ def test_strategy_rejects_duplicate_symbol_date():
 def test_strategy_rejects_missing_features():
     with pytest.raises(ValueError, match="Missing required feature columns"):
         generate_signals(pd.DataFrame({"date": ["2025-01-01"]}))
+
+
+def test_execution_feedback_reconciles_rejected_entry_before_next_signal():
+    features = make_features()
+    dates = features["date"].drop_duplicates().sort_values().tolist()
+    feedback = pd.DataFrame([{
+        "date": dates[1],
+        "symbol": "AAPL",
+        "in_position": False,
+    }])
+
+    result = generate_signals(features, execution_feedback=feedback)
+    aapl = result[result["symbol"] == "AAPL"].reset_index(drop=True)
+
+    assert aapl.loc[0, "signal_action"] == "ENTER_LONG"
+    assert aapl.loc[1, "signal_action"] == "ENTER_LONG"
+    assert aapl.loc[1, "position_state_after_signal"] == "LONG"
+
+
+def test_execution_feedback_rejects_duplicate_symbol_date_rows():
+    features = make_features()
+    date = features["date"].min()
+    feedback = pd.DataFrame([
+        {"date": date, "symbol": "AAPL", "in_position": False},
+        {"date": date, "symbol": "AAPL", "in_position": True},
+    ])
+
+    with pytest.raises(ValueError, match="duplicate"):
+        generate_signals(features, execution_feedback=feedback)
