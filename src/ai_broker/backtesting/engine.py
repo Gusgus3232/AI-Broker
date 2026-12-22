@@ -26,7 +26,11 @@ def run_backtest(
 
     ATR known at signal close defines an initial long stop. Stops trigger on
     daily lows and fill at the worse of the open or stop, less slippage.
-    Remaining positions are liquidated at the final close for reporting.\n\n    Cash is enforced at each entry, including commissions. An optional benchmark\n    must be a separate investable proxy series (for example, SPY adjusted closes).\n    """
+    Remaining positions are liquidated at the final close for reporting.
+
+    Cash is enforced at each entry, including commissions. An optional
+    benchmark must be a separate investable proxy series, such as SPY.
+    """
     if signals.empty:
         raise ValueError("Cannot backtest an empty signal dataset.")
     required = {"date", "symbol", "open", "high", "low", "close", "atr_14", "signal_action"}
