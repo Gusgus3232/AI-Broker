@@ -4,7 +4,7 @@ from __future__ import annotations
 import argparse
 import sys
 import time
-from datetime import datetime, timezone
+from datetime import UTC, datetime, timezone
 from pathlib import Path
 
 import pandas as pd
@@ -12,9 +12,9 @@ import pandas as pd
 from ai_broker.backtesting.engine import BacktestConfig, run_backtest
 from ai_broker.backtesting.holding_period import analyze_holding_periods
 from ai_broker.data.alpaca_read_only import (
+    DEFAULT_SYMBOLS,
     AlpacaConnectionError,
     AlpacaReadOnlyClient,
-    DEFAULT_SYMBOLS,
     validate_quote,
 )
 from ai_broker.data.csv_bars import MarketDataError, import_csv, load_and_validate_csv
@@ -218,7 +218,7 @@ def main() -> None:
             poll_number = 0
             while True:
                 poll_number += 1
-                now = datetime.now(timezone.utc)
+                now = datetime.now(UTC)
                 quotes = client.get_latest_quotes(symbols)
                 print(f"Poll {poll_number} at {now.isoformat()}:")
                 for symbol in symbols:
