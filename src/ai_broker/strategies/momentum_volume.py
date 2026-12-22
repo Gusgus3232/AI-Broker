@@ -67,7 +67,8 @@ def generate_signals(
             raise ValueError("Execution feedback contains invalid dates or symbols.")
         if (feedback["symbol"] == "").any():
             raise ValueError("Execution feedback symbols cannot be blank.")
-        if feedback["in_position"].isna().any() or not feedback["in_position"].isin([True, False, 0, 1]).all():
+        valid_states = feedback["in_position"].isin([True, False, 0, 1])
+        if feedback["in_position"].isna().any() or not valid_states.all():
             raise ValueError("Execution feedback in_position values must be boolean.")
         if feedback.duplicated(["symbol", "date"]).any():
             raise ValueError("Execution feedback contains duplicate symbol/date keys.")
