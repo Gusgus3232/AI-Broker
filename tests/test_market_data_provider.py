@@ -45,12 +45,14 @@ def test_download_writes_bars_actions_and_provenance(tmp_path):
     output = tmp_path / "bars.csv"
     actions = tmp_path / "actions.csv"
     metadata = tmp_path / "metadata.json"
+    adjusted = tmp_path / "adjusted.csv"
     result = download_daily_bars(
         ["aaa"], "2024-01-01", "2024-02-01", output, actions, metadata,
-        downloader=fake_downloader,
+        downloader=fake_downloader, adjusted_output=adjusted,
     )
     assert result["rows"] == 3
     assert output.exists() and actions.exists() and metadata.exists()
+    assert adjusted.exists()
     saved = pd.read_csv(output)
     assert list(saved.columns) == ["date", "symbol", "open", "high", "low", "close", "volume"]
 
