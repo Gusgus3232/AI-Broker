@@ -1,7 +1,7 @@
 """Chronological, research-only daily-bar portfolio backtest."""
 from __future__ import annotations
 
-from dataclasses import asdict, dataclass
+from dataclasses import dataclass
 
 import pandas as pd
 
