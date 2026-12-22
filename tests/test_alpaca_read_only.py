@@ -2,8 +2,8 @@ from __future__ import annotations
 
 import json
 import os
-from urllib.parse import parse_qs, urlparse
 from urllib.error import HTTPError
+from urllib.parse import parse_qs, urlparse
 
 import pytest
 
