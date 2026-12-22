@@ -1,0 +1,20 @@
+project:
+  name: ai-broker
+  mode: research
+  timezone: America/New_York
+market:
+  bar_timeframe: 1Day
+  swing_horizon_sessions: [2, 10]
+  universe: []
+risk:
+  # Provisional research defaults; not optimized or guaranteed loss limits.
+  risk_per_trade_pct: 0.005
+  max_position_pct: 0.10
+  max_open_positions: 5
+  max_total_planned_risk_pct: 0.02
+  daily_loss_limit_pct: 0.01
+  weekly_loss_limit_pct: 0.025
+  drawdown_review_pct: 0.08
+execution:
+  mode: paper
+  live_trading_enabled: false
