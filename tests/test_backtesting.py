@@ -6,6 +6,7 @@ import pytest
 from ai_broker.backtesting.engine import BacktestConfig, run_backtest
 from ai_broker.risk.engine import RiskConfig
 
+
 def sample_signals() -> pd.DataFrame:
     dates = pd.date_range("2025-01-01", periods=4, freq="B", tz="UTC")
     return pd.DataFrame([
@@ -18,6 +19,7 @@ def sample_signals() -> pd.DataFrame:
         {"date": dates[3], "symbol": "AAA", "open": 103, "high": 104, "low": 102,
          "close": 103, "atr_14": 2, "signal_action": "HOLD"},
     ])
+
 
 def risk_limit_scenario() -> pd.DataFrame:
     """Four large positions lose value over several sessions; fifth entry is pending."""
@@ -42,6 +44,7 @@ def risk_limit_scenario() -> pd.DataFrame:
         })
     return pd.DataFrame(rows)
 
+
 def test_entry_and_exit_fill_after_signal_bar_and_costs_apply():
     equity, trades, metrics = run_backtest(sample_signals())
     assert len(trades) == 1
@@ -52,12 +55,14 @@ def test_entry_and_exit_fill_after_signal_bar_and_costs_apply():
     assert metrics["final_equity"] > 100_000
     assert len(equity) == 4
 
+
 def test_stop_loss_can_exit_on_intraday_low_with_gap_aware_fill():
     data = sample_signals()
     data.loc[2, ["open", "low"]] = [104, 97]
     _, trades, _ = run_backtest(data)
     assert trades.iloc[0]["exit_reason"] == "atr_stop"
     assert trades.iloc[0]["exit_price"] < 99
+
 
 def test_empty_and_duplicate_data_are_rejected():
     with pytest.raises(ValueError, match="empty"):
@@ -66,9 +71,11 @@ def test_empty_and_duplicate_data_are_rejected():
     with pytest.raises(ValueError, match="duplicate"):
         run_backtest(pd.concat([data, data.iloc[[0]]], ignore_index=True))
 
+
 def test_missing_required_columns_are_rejected():
     with pytest.raises(ValueError, match="Missing backtest columns"):
         run_backtest(pd.DataFrame({"date": ["2025-01-01"]}))
+
 
 def test_daily_loss_limit_blocks_new_entries_after_gap_stop():
     dates = pd.date_range("2025-01-06", periods=3, freq="B", tz="UTC")
@@ -90,6 +97,7 @@ def test_daily_loss_limit_blocks_new_entries_after_gap_stop():
     assert trades["symbol"].tolist() == ["AAA"]
     assert trades.iloc[0]["exit_reason"] == "atr_stop"
 
+
 def test_weekly_loss_limit_blocks_new_entries_after_accumulated_losses():
     risk = RiskConfig(
         risk_per_trade_pct=0.10,
@@ -107,6 +115,7 @@ def test_weekly_loss_limit_blocks_new_entries_after_accumulated_losses():
     assert "EEE" not in trades["symbol"].tolist()
     assert (trades["exit_reason"] == "end_of_test").all()
 
+
 def test_drawdown_threshold_blocks_new_entries():
     risk = RiskConfig(
         risk_per_trade_pct=0.10,
@@ -122,6 +131,7 @@ def test_drawdown_threshold_blocks_new_entries():
     )
     assert set(trades["symbol"]) == {"AAA", "BBB", "CCC", "DDD"}
     assert "EEE" not in trades["symbol"].tolist()
+
 
 def test_end_of_test_liquidation_includes_exit_costs_and_final_drawdown():
     dates = pd.date_range("2025-01-06", periods=2, freq="B", tz="UTC")
@@ -141,6 +151,7 @@ def test_end_of_test_liquidation_includes_exit_costs_and_final_drawdown():
     assert metrics["final_equity"] < 100_000
     assert metrics["max_drawdown_pct"] > 0
     assert trade["pnl"] == pytest.approx(metrics["final_equity"] - 100_000)
+
 
 def test_cash_constraint_prevents_overcommitting_available_cash():
     dates = pd.date_range("2025-01-06", periods=2, freq="B", tz="UTC")
@@ -164,6 +175,7 @@ def test_cash_constraint_prevents_overcommitting_available_cash():
     assert equity.iloc[-1]["cash"] >= 0
     assert trades["quantity"].sum() <= 9
 
+
 def test_explicit_benchmark_is_used_instead_of_universe_mean():
     data = sample_signals()
     benchmark = pd.DataFrame({
@@ -172,6 +184,7 @@ def test_explicit_benchmark_is_used_instead_of_universe_mean():
     })
     _, _, metrics = run_backtest(data, benchmark=benchmark)
     assert metrics["benchmark_return_pct"] == pytest.approx(10.0)
+
 
 def test_walk_forward_splits_are_chronological_and_non_overlapping():
     from ai_broker.backtesting.walk_forward import make_walk_forward_splits
@@ -183,12 +196,14 @@ def test_walk_forward_splits_are_chronological_and_non_overlapping():
     assert folds[0].test_end < folds[1].test_start
     assert folds[-1].test_end == dates.iloc[-1]
 
+
 def test_walk_forward_rejects_insufficient_history():
     from ai_broker.backtesting.walk_forward import make_walk_forward_splits
 
     dates = pd.Series(pd.date_range("2025-01-01", periods=5, freq="B", tz="UTC"))
     with pytest.raises(ValueError, match="Not enough"):
         make_walk_forward_splits(dates, train_sessions=4, test_sessions=2)
+
 
 def corporate_action_scenario() -> pd.DataFrame:
     dates = pd.date_range("2025-01-06", periods=3, freq="B", tz="UTC")
@@ -200,6 +215,7 @@ def corporate_action_scenario() -> pd.DataFrame:
         {"date": dates[2], "symbol": "AAA", "open": 50, "high": 51,
          "low": 49, "close": 50, "atr_14": 1, "signal_action": "HOLD"},
     ])
+
 
 def test_split_adjusts_position_quantity_and_cost_basis():
     actions = pd.DataFrame([{
@@ -216,6 +232,7 @@ def test_split_adjusts_position_quantity_and_cost_basis():
     assert trades.iloc[0]["entry_price"] == pytest.approx(100.0 * 1.0005 / 2)
     assert trades.iloc[0]["exit_price"] == pytest.approx(50.0, rel=0.001)
 
+
 def test_dividend_is_credited_to_cash_for_shares_held_before_ex_date():
     data = corporate_action_scenario()
     dividend = pd.DataFrame([{
@@ -231,6 +248,7 @@ def test_dividend_is_credited_to_cash_for_shares_held_before_ex_date():
         pytest.approx(99.0)
     )
 
+
 def test_corporate_actions_reject_duplicate_symbol_date_rows():
     actions = pd.DataFrame([
         {"date": "2025-01-08", "symbol": "AAA", "dividend": 1, "stock_split": 0},
@@ -239,9 +257,11 @@ def test_corporate_actions_reject_duplicate_symbol_date_rows():
     with pytest.raises(ValueError, match="duplicate"):
         run_backtest(corporate_action_scenario(), corporate_actions=actions)
 
+
 def test_benchmark_metric_is_null_when_no_benchmark_is_supplied():
     _, _, metrics = run_backtest(sample_signals())
     assert metrics["benchmark_return_pct"] is None
+
 
 def test_raw_execution_bars_override_adjusted_prices_and_scale_atr():
     signals = sample_signals()
