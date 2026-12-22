@@ -35,7 +35,7 @@ def test_features_are_calculated_per_symbol_and_sorted():
     assert result.groupby("symbol")["date"].apply(
         lambda dates: dates.is_monotonic_increasing
     ).all()
-    assert result.groupby("symbol")["daily_return"].first().isna().all()
+    assert result.groupby("symbol")["daily_return"].nth(0).isna().all()
     assert result.groupby("symbol")["sma_5"].nth(3).isna().all()
     assert result.groupby("symbol")["sma_5"].nth(4).notna().all()
 
