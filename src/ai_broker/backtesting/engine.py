@@ -21,7 +21,6 @@ def run_backtest(
     signals: pd.DataFrame,
     config: BacktestConfig = BacktestConfig(),
     benchmark: pd.DataFrame | None = None,
-    corporate_actions: pd.DataFrame | None = None,
 ) -> tuple[pd.DataFrame, pd.DataFrame, dict]:
     """Replay close-generated signals at the following session open.
 
