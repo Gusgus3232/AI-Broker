@@ -17,7 +17,10 @@ class BacktestConfig:
     risk: RiskConfig = RiskConfig()
 
 
-def run_backtest(signals: pd.DataFrame, config: BacktestConfig = BacktestConfig()) -> tuple[pd.DataFrame, pd.DataFrame, dict]:
+def run_backtest(
+    signals: pd.DataFrame,
+    config: BacktestConfig = BacktestConfig(),
+) -> tuple[pd.DataFrame, pd.DataFrame, dict]:
     """Replay close-generated signals at the following session open.
 
     ATR known at signal close defines an initial long stop. Stops trigger on
@@ -118,8 +121,14 @@ def run_backtest(signals: pd.DataFrame, config: BacktestConfig = BacktestConfig(
             if pd.isna(atr) or atr <= 0 or stop <= 0:
                 pending.pop(symbol, None)
                 continue
-            equity_now = cash + sum(p["qty"] * rows[s].open if s in rows else p["qty"] * p["last_close"] for s, p in positions.items())
-            open_risk = tuple(OpenPosition(s, p["qty"], p["entry"], p["stop"]) for s, p in positions.items())
+            equity_now = cash + sum(
+                p["qty"] * rows[s].open if s in rows else p["qty"] * p["last_close"]
+                for s, p in positions.items()
+            )
+            open_risk = tuple(
+                OpenPosition(s, p["qty"], p["entry"], p["stop"])
+                for s, p in positions.items()
+            )
             decision = evaluate_entry(
                 symbol=symbol, entry_price=entry, stop_price=stop, equity=equity_now,
                 positions=open_risk, daily_loss_pct=daily_loss, weekly_loss_pct=weekly_loss,
@@ -160,9 +169,16 @@ def run_backtest(signals: pd.DataFrame, config: BacktestConfig = BacktestConfig(
             fee = pos["qty"] * config.commission_per_share
             cash += pos["qty"] * fill - fee
             pnl = (fill - pos["entry"]) * pos["qty"] - pos["entry_fee"] - fee
-            trades.append({"symbol": symbol, "entry_date": pos["entry_date"], "exit_date": last_date,
-                           "quantity": pos["qty"], "entry_price": pos["entry"],
-                           "exit_price": fill, "pnl": pnl, "exit_reason": "end_of_test"})
+            trades.append({
+                "symbol": symbol,
+                "entry_date": pos["entry_date"],
+                "exit_date": last_date,
+                "quantity": pos["qty"],
+                "entry_price": pos["entry"],
+                "exit_price": fill,
+                "pnl": pnl,
+                "exit_reason": "end_of_test",
+            })
         positions.clear()
         equity_rows[-1]["equity"] = cash
         equity_rows[-1]["cash"] = cash
@@ -177,11 +193,18 @@ def run_backtest(signals: pd.DataFrame, config: BacktestConfig = BacktestConfig(
     total_return = final_equity / config.initial_equity - 1
     max_drawdown = float(equity_curve["drawdown_pct"].max())
     daily_returns = equity_curve["equity"].pct_change().dropna()
-    sharpe = float((daily_returns.mean() / daily_returns.std()) * (252 ** 0.5)) if len(daily_returns) > 1 and daily_returns.std() > 0 else 0.0
+    sharpe = (
+        float((daily_returns.mean() / daily_returns.std()) * (252 ** 0.5))
+        if len(daily_returns) > 1 and daily_returns.std() > 0
+        else 0.0
+    )
     metrics = {
         "initial_equity": config.initial_equity, "final_equity": final_equity,
         "total_return_pct": total_return * 100, "max_drawdown_pct": max_drawdown * 100,
-        "trade_count": len(trade_log), "win_rate_pct": float((trade_log["pnl"] > 0).mean() * 100) if len(trade_log) else 0.0,
+        "trade_count": len(trade_log),
+        "win_rate_pct": (
+            float((trade_log["pnl"] > 0).mean() * 100) if len(trade_log) else 0.0
+        ),
         "sharpe_daily_annualized": sharpe,
         "benchmark_return_pct": (float(frame.groupby("date")["close"].mean().iloc[-1]) /
                                  float(frame.groupby("date")["close"].mean().iloc[0]) - 1) * 100,
