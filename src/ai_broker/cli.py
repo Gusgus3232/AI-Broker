@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import argparse
 import sys
+from pathlib import Path
 
 from ai_broker.data.csv_bars import MarketDataError, import_csv, load_and_validate_csv
 from ai_broker.features.technical import build_features
@@ -50,8 +51,6 @@ def main() -> None:
         except (MarketDataError, ValueError) as exc:
             print(f"Feature generation failed: {exc}", file=sys.stderr)
             raise SystemExit(2) from exc
-        from pathlib import Path
-
         destination = Path(args.output)
         destination.parent.mkdir(parents=True, exist_ok=True)
         features.to_csv(destination, index=False)
