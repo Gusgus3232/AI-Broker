@@ -4,7 +4,11 @@ import pandas as pd
 import pytest
 
 from ai_broker.data.csv_bars import MarketDataError
-from ai_broker.data.yahoo_history import download_daily_bars, normalize_history
+from ai_broker.data.yahoo_history import (
+    download_daily_bars,
+    normalize_adjusted_bars,
+    normalize_history,
+)
 
 
 def provider_frame() -> pd.DataFrame:
@@ -58,3 +62,12 @@ def test_rejects_empty_ticker_list_and_bad_date_range(tmp_path):
     with pytest.raises(MarketDataError, match="earlier"):
         download_daily_bars(["AAA"], "2024-02-01", "2024-01-01", tmp_path / "b.csv",
                             tmp_path / "a.csv", tmp_path / "m.json")
+
+
+
+def test_adjusted_research_bars_are_exported_separately_from_raw_bars():
+    adjusted = normalize_adjusted_bars(provider_frame(), ["AAA"])
+    raw, _ = normalize_history(provider_frame(), ["AAA"])
+
+    assert raw.loc[0, "close"] == pytest.approx(10.0)
+    assert adjusted.loc[0, "close"] == pytest.approx(9.0)
