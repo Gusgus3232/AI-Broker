@@ -50,3 +50,24 @@ def test_empty_and_duplicate_data_are_rejected():
 def test_missing_required_columns_are_rejected():
     with pytest.raises(ValueError, match="Missing backtest columns"):
         run_backtest(pd.DataFrame({"date": ["2025-01-01"]}))
+
+def test_daily_loss_limit_blocks_new_entries_after_gap_stop():
+    dates = pd.date_range("2025-01-06", periods=3, freq="B", tz="UTC")
+    rows = [
+        {"date": dates[0], "symbol": "AAA", "open": 100, "high": 101,
+         "low": 99, "close": 100, "atr_14": 2, "signal_action": "ENTER_LONG"},
+        {"date": dates[1], "symbol": "AAA", "open": 100, "high": 101,
+         "low": 99, "close": 100, "atr_14": 2, "signal_action": "HOLD"},
+        {"date": dates[2], "symbol": "AAA", "open": 90, "high": 92,
+         "low": 88, "close": 90, "atr_14": 2, "signal_action": "HOLD"},
+        {"date": dates[0], "symbol": "BBB", "open": 50, "high": 51,
+         "low": 49, "close": 50, "atr_14": 1, "signal_action": "HOLD"},
+        {"date": dates[1], "symbol": "BBB", "open": 50, "high": 51,
+         "low": 49, "close": 50, "atr_14": 1, "signal_action": "ENTER_LONG"},
+        {"date": dates[2], "symbol": "BBB", "open": 50, "high": 51,
+         "low": 49, "close": 50, "atr_14": 1, "signal_action": "HOLD"},
+    ]
+    _, trades, _ = run_backtest(pd.DataFrame(rows))
+    assert trades["symbol"].tolist() == ["AAA"]
+    assert trades.iloc[0]["exit_reason"] == "atr_stop"
+
