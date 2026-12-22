@@ -31,7 +31,7 @@ def normalize_history(
     downloaded: pd.DataFrame,
     symbols: Sequence[str],
 ) -> tuple[pd.DataFrame, pd.DataFrame]:
-    """Convert yfinance output to adjusted OHLCV plus a separate action ledger."""
+    """Convert yfinance output to raw OHLCV plus a separate action ledger."""
     bars: list[pd.DataFrame] = []
     actions: list[dict] = []
     for symbol in symbols:
@@ -45,19 +45,13 @@ def normalize_history(
         ticker.index = pd.to_datetime(ticker.index, errors="coerce", utc=True)
         if ticker.index.isna().any():
             raise MarketDataError(f"{symbol}: provider returned invalid dates.")
-        ratio = pd.to_numeric(ticker["adj_close"], errors="coerce") / pd.to_numeric(
-            ticker["close"], errors="coerce"
-        )
-        if ratio.isna().any() or (ratio <= 0).any():
-            raise MarketDataError(f"{symbol}: invalid adjusted-close factors.")
-        adjusted = pd.DataFrame(index=ticker.index)
-        for column in ("open", "high", "low", "close"):
-            adjusted[column] = pd.to_numeric(ticker[column], errors="coerce") * ratio
-        adjusted["volume"] = pd.to_numeric(ticker["volume"], errors="coerce")
-        adjusted["symbol"] = symbol
-        adjusted.index.name = "date"
+        raw_bars = pd.DataFrame(index=ticker.index)
+        for column in ("open", "high", "low", "close", "volume"):
+            raw_bars[column] = pd.to_numeric(ticker[column], errors="coerce")
+        raw_bars["symbol"] = symbol
+        raw_bars.index.name = "date"
         bars.append(
-            adjusted.reset_index()[
+            raw_bars.reset_index()[
                 ["date", "symbol", "open", "high", "low", "close", "volume"]
             ]
         )
@@ -90,7 +84,7 @@ def download_daily_bars(
     metadata_output: str | Path,
     downloader: Callable | None = None,
 ) -> dict:
-    """Download adjusted daily bars and provenance; end date is exclusive."""
+    """Download raw daily bars, actions, and provenance; end date is exclusive."""
     normalized = sorted({symbol.strip().upper() for symbol in symbols if symbol.strip()})
     if not normalized:
         raise MarketDataError("Provide at least one nonblank ticker symbol.")
@@ -141,7 +135,7 @@ def download_daily_bars(
         "start_inclusive": start,
         "end_exclusive": end,
         "interval": "1d",
-        "price_basis": "OHLC adjusted using provider Adj Close / Close factor",
+        "price_basis": "raw, unadjusted OHLC; corporate actions are a separate ledger",
         "volume_basis": "provider-reported volume; not independently adjusted",
         "corporate_actions_file": str(actions_path),
         "retrieved_at_utc": datetime.now(UTC).isoformat(),
@@ -153,7 +147,7 @@ def download_daily_bars(
             "Unofficial Yahoo Finance interface; availability, schema, and rate limits may change.",
             "Not point-in-time data; historical values and corporate-action records "
             "may be revised.",
-            "Adjusted OHLC is unsuitable for reconstructing exact historical executable prices.",
+            "Raw OHLC is provider-reported and still does not guarantee executable historical prices.",
             "No delisted-symbol universe, historical constituents, or "
             "survivorship-bias correction.",
             "Verify data rights and provider terms before any broader use.",
