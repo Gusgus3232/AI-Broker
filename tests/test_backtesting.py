@@ -264,3 +264,18 @@ def test_corporate_actions_reject_duplicate_symbol_date_rows():
 def test_benchmark_metric_is_null_when_no_benchmark_is_supplied():
     _, _, metrics = run_backtest(sample_signals())
     assert metrics["benchmark_return_pct"] is None
+
+
+
+def test_raw_execution_bars_override_adjusted_prices_and_scale_atr():
+    signals = sample_signals()
+    execution = signals[
+        ["date", "symbol", "open", "high", "low", "close"]
+    ].copy()
+    for column in ("open", "high", "low", "close"):
+        execution[column] = execution[column] * 2
+
+    _, trades, _ = run_backtest(signals, execution_bars=execution)
+
+    assert trades.iloc[0]["entry_price"] == pytest.approx(204.0 * 1.0005)
+    assert trades.iloc[0]["exit_price"] == pytest.approx(206.0 * 0.9995)
