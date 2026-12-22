@@ -3,7 +3,8 @@ from __future__ import annotations
 import pandas as pd
 import pytest
 
-from ai_broker.backtesting.engine import run_backtest
+from ai_broker.backtesting.engine import BacktestConfig, run_backtest
+from ai_broker.risk.engine import RiskConfig
 
 
 def sample_signals() -> pd.DataFrame:
@@ -18,6 +19,30 @@ def sample_signals() -> pd.DataFrame:
         {"date": dates[3], "symbol": "AAA", "open": 103, "high": 104, "low": 102,
          "close": 103, "atr_14": 2, "signal_action": "HOLD"},
     ])
+
+
+def risk_limit_scenario() -> pd.DataFrame:
+    """Four large positions lose value over several sessions; fifth entry is pending."""
+    dates = pd.date_range("2025-01-06", periods=5, freq="B", tz="UTC")
+    rows = []
+    symbols = ("AAA", "BBB", "CCC", "DDD")
+    closes = (100.0, 99.2, 98.4, 97.6, 97.0)
+    for symbol in symbols:
+        for index, date in enumerate(dates):
+            price = closes[index]
+            rows.append({
+                "date": date, "symbol": symbol, "open": price, "high": price + 1,
+                "low": price - 1, "close": price, "atr_14": 20,
+                "signal_action": "ENTER_LONG" if index == 0 else "HOLD",
+            })
+    for index, date in enumerate(dates):
+        price = closes[index]
+        rows.append({
+            "date": date, "symbol": "EEE", "open": price, "high": price + 1,
+            "low": price - 1, "close": price, "atr_14": 20,
+            "signal_action": "ENTER_LONG" if index == 3 else "HOLD",
+        })
+    return pd.DataFrame(rows)
 
 
 def test_entry_and_exit_fill_after_signal_bar_and_costs_apply():
@@ -51,6 +76,7 @@ def test_missing_required_columns_are_rejected():
     with pytest.raises(ValueError, match="Missing backtest columns"):
         run_backtest(pd.DataFrame({"date": ["2025-01-01"]}))
 
+
 def test_daily_loss_limit_blocks_new_entries_after_gap_stop():
     dates = pd.date_range("2025-01-06", periods=3, freq="B", tz="UTC")
     rows = [
@@ -71,3 +97,57 @@ def test_daily_loss_limit_blocks_new_entries_after_gap_stop():
     assert trades["symbol"].tolist() == ["AAA"]
     assert trades.iloc[0]["exit_reason"] == "atr_stop"
 
+
+def test_weekly_loss_limit_blocks_new_entries_after_accumulated_losses():
+    risk = RiskConfig(
+        risk_per_trade_pct=0.10,
+        max_position_pct=0.25,
+        max_open_positions=5,
+        max_total_planned_risk_pct=0.50,
+        daily_loss_limit_pct=0.02,
+        weekly_loss_limit_pct=0.025,
+        drawdown_review_pct=0.20,
+    )
+    _, trades, _ = run_backtest(
+        risk_limit_scenario(), BacktestConfig(risk=risk)
+    )
+    assert set(trades["symbol"]) == {"AAA", "BBB", "CCC", "DDD"}
+    assert "EEE" not in trades["symbol"].tolist()
+    assert (trades["exit_reason"] == "end_of_test").all()
+
+
+def test_drawdown_threshold_blocks_new_entries():
+    risk = RiskConfig(
+        risk_per_trade_pct=0.10,
+        max_position_pct=0.25,
+        max_open_positions=5,
+        max_total_planned_risk_pct=0.50,
+        daily_loss_limit_pct=0.20,
+        weekly_loss_limit_pct=0.20,
+        drawdown_review_pct=0.025,
+    )
+    _, trades, _ = run_backtest(
+        risk_limit_scenario(), BacktestConfig(risk=risk)
+    )
+    assert set(trades["symbol"]) == {"AAA", "BBB", "CCC", "DDD"}
+    assert "EEE" not in trades["symbol"].tolist()
+
+
+def test_end_of_test_liquidation_includes_exit_costs_and_final_drawdown():
+    dates = pd.date_range("2025-01-06", periods=2, freq="B", tz="UTC")
+    data = pd.DataFrame([
+        {"date": dates[0], "symbol": "AAA", "open": 100, "high": 101,
+         "low": 99, "close": 100, "atr_14": 2, "signal_action": "ENTER_LONG"},
+        {"date": dates[1], "symbol": "AAA", "open": 100, "high": 101,
+         "low": 97, "close": 90, "atr_14": 2, "signal_action": "HOLD"},
+    ])
+    equity, trades, metrics = run_backtest(data)
+    trade = trades.iloc[0]
+    assert trade["exit_reason"] == "end_of_test"
+    assert trade["exit_price"] < 90
+    assert equity.iloc[-1]["open_positions"] == 0
+    assert equity.iloc[-1]["cash"] == pytest.approx(metrics["final_equity"])
+    assert equity.iloc[-1]["equity"] == pytest.approx(metrics["final_equity"])
+    assert metrics["final_equity"] < 100_000
+    assert metrics["max_drawdown_pct"] > 0
+    assert trade["pnl"] == pytest.approx(metrics["final_equity"] - 100_000)
