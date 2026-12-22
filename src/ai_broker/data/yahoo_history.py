@@ -36,7 +36,7 @@ def normalize_history(
     actions: list[dict] = []
     for symbol in symbols:
         ticker = _ticker_slice(downloaded, symbol)
-        required = {"open", "high", "low", "close", "adj_close", "volume"}
+        required = {"open", "high", "low", "close", "volume"}
         missing = sorted(required - set(ticker.columns))
         if missing:
             raise MarketDataError(
