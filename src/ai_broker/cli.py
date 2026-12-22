@@ -54,13 +54,14 @@ def main() -> None:
         "backtest", help="Run a chronological research-only portfolio backtest"
     )
     backtest_parser.add_argument("--input", required=True, help="Signal CSV with OHLCV and ATR")
+    backtest_parser.add_argument("--actions", help="Optional raw-price corporate-actions CSV")
     backtest_parser.add_argument("--equity", type=float, default=100000.0)
     backtest_parser.add_argument("--slippage-bps", type=float, default=5.0)
     backtest_parser.add_argument("--commission-per-share", type=float, default=0.005)
     backtest_parser.add_argument("--equity-output", default="artifacts/equity_curve.csv")
     backtest_parser.add_argument("--trades-output", default="artifacts/trades.csv")
     download_parser = subparsers.add_parser(
-        "download-bars", help="Download adjusted daily bars and corporate-action metadata"
+        "download-bars", help="Download raw daily bars and corporate-action metadata"
     )
     download_parser.add_argument("--symbols", required=True, help="Comma-separated ticker symbols")
     download_parser.add_argument("--start", required=True, help="Inclusive start date YYYY-MM-DD")
@@ -87,7 +88,7 @@ def main() -> None:
         print(f"Rows: {metadata['rows']}")
         print(f"Symbols: {metadata['symbols_returned']}")
         print(f"Date range: {metadata['first_date']} to {metadata['last_date']}")
-        print(f"Adjusted bars: {args.output}")
+        print(f"Raw OHLC bars: {args.output}")
         print(f"Corporate actions: {args.actions_output}")
         print(f"Provenance: {args.metadata_output}")
         print("Warning: provider data is not point-in-time and is not execution-grade.")
@@ -95,6 +96,7 @@ def main() -> None:
     if args.command == "backtest":
         try:
             signal_frame = pd.read_csv(args.input)
+            action_frame = pd.read_csv(args.actions) if args.actions else None
             equity_curve, trade_log, metrics = run_backtest(
                 signal_frame,
                 config=BacktestConfig(
@@ -102,6 +104,7 @@ def main() -> None:
                     slippage_bps=args.slippage_bps,
                     commission_per_share=args.commission_per_share,
                 ),
+                corporate_actions=action_frame,
             )
         except (OSError, pd.errors.ParserError, ValueError) as exc:
             print(f"Backtest failed: {exc}", file=sys.stderr)
