@@ -10,7 +10,7 @@ def make_features() -> pd.DataFrame:
     dates = pd.date_range("2025-01-01", periods=6, freq="B", tz="UTC")
     rows = []
     for symbol, offset in (("AAPL", 0), ("MSFT", 100)):
-        for index, date in enumerate(dates):
+        for date in dates:
             rows.append(
                 {
                     "date": date,
@@ -28,9 +28,16 @@ def make_features() -> pd.DataFrame:
 
 def test_strategy_enters_once_and_exits_on_close_below_sma10():
     features = make_features()
-    features.loc[(features["symbol"] == "AAPL") & (features["date"] == features["date"].min()), "sma_10"] = 111.0
-    exit_date = features["date"].sort_values().unique()[3]
-    features.loc[(features["symbol"] == "AAPL") & (features["date"] == exit_date), "close"] = 104.0
+    first_date = features["date"].min()
+    features.loc[
+        (features["symbol"] == "AAPL") & (features["date"] == first_date),
+        "sma_10",
+    ] = 111.0
+    exit_date = features["date"].drop_duplicates().sort_values().iloc[3]
+    features.loc[
+        (features["symbol"] == "AAPL") & (features["date"] == exit_date),
+        "close",
+    ] = 104.0
 
     result = generate_signals(features)
     aapl = result[result["symbol"] == "AAPL"].reset_index(drop=True)
@@ -50,13 +57,14 @@ def test_strategy_enters_once_and_exits_on_close_below_sma10():
 
 def test_symbols_have_independent_position_state():
     features = make_features()
+    first_date = features["date"].min()
     features.loc[
-        (features["symbol"] == "AAPL") & (features["date"] == features["date"].min()),
+        (features["symbol"] == "AAPL") & (features["date"] == first_date),
         "relative_volume_20",
     ] = 1.0
 
     result = generate_signals(features)
-    first_day = result[result["date"] == result["date"].min()].set_index("symbol")
+    first_day = result[result["date"] == first_date].set_index("symbol")
 
     assert first_day.loc["AAPL", "signal_action"] == "HOLD"
     assert first_day.loc["MSFT", "signal_action"] == "ENTER_LONG"
