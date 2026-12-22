@@ -58,3 +58,10 @@ Compare final equity, total return, maximum drawdown, trade count, win rate, and
 Run `holding-period-analysis` to measure forward returns for 1, 2, 3, 5, and 10 trading sessions after each `ENTER_LONG` signal. Entry is the next available session open; exit is the close after the requested number of sessions. The report includes per-signal observations and a horizon summary, with configurable per-side slippage and per-share commissions.
 
 This is an event-level diagnostic, not a portfolio backtest: observations can overlap, it does not apply the portfolio risk engine, stops, cash constraints, or corporate-action cash accounting, and incomplete forward windows are omitted. It uses the supplied signal OHLC price basis. Use adjusted research prices for this diagnostic and interpret the results as exploratory evidence only.
+
+
+## Portfolio time-based exits
+
+The portfolio backtester accepts an optional `max_holding_sessions` setting (CLI: `--max-holding-sessions`). A position is exited at the next available session open after the configured number of full sessions have elapsed since entry. For example, a one-session limit entered at Monday's open exits at Tuesday's open, unless an ATR stop exits first. ATR stops take precedence over time exits; time exits take precedence over pending signal exits. The setting is disabled by default so existing backtests retain their prior behavior.
+
+Run separate portfolio simulations for each candidate horizon, using the same data, risk settings, and costs but distinct output files. Compare returns, drawdown, trade count, and exit reasons. These historical simulations remain exploratory and do not establish future performance.
