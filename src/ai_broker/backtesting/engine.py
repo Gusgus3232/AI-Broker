@@ -24,12 +24,12 @@ def run_backtest(signals: pd.DataFrame, config: BacktestConfig = BacktestConfig(
     daily lows and fill at the worse of the open or stop, less slippage.
     Remaining positions are liquidated at the final close for reporting.
     """
+    if signals.empty:
+        raise ValueError("Cannot backtest an empty signal dataset.")
     required = {"date", "symbol", "open", "high", "low", "close", "atr_14", "signal_action"}
     missing = sorted(required - set(signals.columns))
     if missing:
         raise ValueError(f"Missing backtest columns: {', '.join(missing)}")
-    if signals.empty:
-        raise ValueError("Cannot backtest an empty signal dataset.")
     frame = signals.copy()
     frame["date"] = pd.to_datetime(frame["date"], errors="coerce", utc=True)
     if frame["date"].isna().any():
