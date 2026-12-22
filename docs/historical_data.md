@@ -10,7 +10,7 @@ Example:
 .\.venv\Scripts\python.exe -m ai_broker.cli download-bars --symbols AAPL,MSFT,NVDA --start 2018-01-01 --end 2026-12-22
 ```
 
-The end date is exclusive. The output is a canonical OHLCV CSV, a separate corporate-actions CSV, and a JSON provenance sidecar. OHLC is adjusted using the provider's Adj Close / Close factor; this makes historical price series more coherent across dividends and splits for research, but does not represent executable historical prices. Volume is provider-reported.
+The end date is exclusive. The output is a canonical CSV containing raw, unadjusted OHLCV, a separate corporate-actions CSV, and a JSON provenance sidecar. Raw OHLC is required by the portfolio simulator when applying splits and dividends; adjusted OHLC plus the action ledger would double-count those events. Provider-reported raw prices still do not guarantee executable historical fills. Volume is provider-reported.
 
 ## Asymmetric catalyst-driven research direction
 
@@ -26,4 +26,4 @@ A high upside/downside ratio alone is not an edge. The strategy must estimate bo
 
 ## Data limitations
 
-Yahoo/yfinance history is not point-in-time. It can be revised, may have rate limits or gaps, and does not provide a complete historical tradable universe or delisted names. Corporate-action adjustments are useful for indicator continuity but adjusted bars must not be mistaken for actual historical fills. Verify licensing/terms. Do not use this dataset alone to claim a strategy is profitable or unbiased.
+Yahoo/yfinance history is not point-in-time. It can be revised, may have rate limits or gaps, and does not provide a complete historical tradable universe or delisted names. The adapter now exports raw OHLC and a separate split/dividend ledger for portfolio accounting. Adjusted close remains useful for research indicators, but must not be mixed with raw-price corporate-action accounting. Verify licensing/terms. Do not use this dataset alone to claim a strategy is profitable or unbiased.
