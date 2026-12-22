@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import json
 import os
-from datetime import datetime, timezone
+from datetime import UTC, datetime, timezone
 from pathlib import Path
 from typing import Any
 from urllib.error import HTTPError, URLError
@@ -160,7 +160,7 @@ def validate_quote(
         return False, "invalid quote timestamp"
     if quote_time.tzinfo is None:
         return False, "quote timestamp has no timezone"
-    current_time = now or datetime.now(timezone.utc)
+    current_time = now or datetime.now(UTC)
     age = (current_time - quote_time).total_seconds()
     if age < -5:
         return False, "quote timestamp is in the future"
