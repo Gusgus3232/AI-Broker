@@ -84,7 +84,10 @@ def run_backtest(
         frame = frame.merge(
             execution, on=["date", "symbol"], how="left", validate="one_to_one"
         )
-        if frame[[f"raw_{column}" for column in ("open", "high", "low", "close")]].isna().any().any():
+        raw_columns = [
+            f"raw_{column}" for column in ("open", "high", "low", "close")
+        ]
+        if frame[raw_columns].isna().any().any():
             raise ValueError("Execution bars do not cover every signal date/symbol.")
         adjusted_close = frame["close"].copy()
         if (adjusted_close <= 0).any() or (frame["raw_close"] <= 0).any():
