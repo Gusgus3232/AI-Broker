@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import os
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 from urllib.error import HTTPError, URLError
@@ -129,3 +130,40 @@ class AlpacaReadOnlyClient:
         positions = self.get_positions()
         quotes = self.get_latest_quotes(symbols)
         return {"account": account, "positions": positions, "quotes": quotes}
+
+
+
+def validate_quote(
+    quote: dict,
+    *,
+    max_age_seconds: float = 30.0,
+    now: datetime | None = None,
+) -> tuple[bool, str]:
+    """Reject incomplete, crossed, malformed, or stale latest quotes."""
+    if not isinstance(quote, dict):
+        return False, "invalid quote payload"
+    try:
+        bid = float(quote.get("bp", 0))
+        ask = float(quote.get("ap", 0))
+    except (TypeError, ValueError):
+        return False, "non-numeric bid or ask"
+    if bid <= 0 or ask <= 0:
+        return False, "missing or non-positive bid/ask"
+    if ask < bid:
+        return False, "crossed market (ask below bid)"
+    raw_timestamp = quote.get("t")
+    if not isinstance(raw_timestamp, str) or not raw_timestamp:
+        return False, "missing quote timestamp"
+    try:
+        quote_time = datetime.fromisoformat(raw_timestamp.replace("Z", "+00:00"))
+    except ValueError:
+        return False, "invalid quote timestamp"
+    if quote_time.tzinfo is None:
+        return False, "quote timestamp has no timezone"
+    current_time = now or datetime.now(timezone.utc)
+    age = (current_time - quote_time).total_seconds()
+    if age < -5:
+        return False, "quote timestamp is in the future"
+    if age > max_age_seconds:
+        return False, f"stale quote ({age:.1f}s old)"
+    return True, "valid"
