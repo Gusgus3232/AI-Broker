@@ -17,10 +17,10 @@ def provider_frame() -> pd.DataFrame:
     }, index=index)
 
 
-def test_normalize_applies_adjustment_factor_and_preserves_actions():
+def test_normalize_preserves_raw_ohlc_and_separate_actions():
     bars, actions = normalize_history(provider_frame(), ["AAA"])
-    assert bars.loc[0, "close"] == pytest.approx(9.0)
-    assert bars.loc[1, "open"] == pytest.approx(10.0)
+    assert bars.loc[0, "close"] == pytest.approx(10.0)
+    assert bars.loc[1, "open"] == pytest.approx(11.0)
     assert len(actions) == 2
     assert set(actions["symbol"]) == {"AAA"}
 
