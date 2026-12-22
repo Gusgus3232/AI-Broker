@@ -15,7 +15,6 @@ from ai_broker.risk.engine import evaluate_entry
 from ai_broker.strategies.momentum_volume import generate_signals
 
 
-
 def exclude_symbols(
     signals: pd.DataFrame,
     execution_bars: pd.DataFrame | None,
@@ -44,14 +43,20 @@ def exclude_symbols(
 
     filtered_execution = execution_bars
     if execution_bars is not None and "symbol" in execution_bars.columns:
+        execution_symbols = (
+            execution_bars["symbol"].astype(str).str.strip().str.upper()
+        )
         filtered_execution = execution_bars.loc[
-            ~execution_bars["symbol"].astype(str).str.strip().str.upper().isin(excluded)
+            ~execution_symbols.isin(excluded)
         ].copy()
 
     filtered_actions = corporate_actions
     if corporate_actions is not None and "symbol" in corporate_actions.columns:
+        action_symbols = (
+            corporate_actions["symbol"].astype(str).str.strip().str.upper()
+        )
         filtered_actions = corporate_actions.loc[
-            ~corporate_actions["symbol"].astype(str).str.strip().str.upper().isin(excluded)
+            ~action_symbols.isin(excluded)
         ].copy()
 
     return filtered_signals, filtered_execution, filtered_actions
