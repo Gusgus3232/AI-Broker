@@ -8,9 +8,9 @@ from urllib.parse import parse_qs, urlparse
 import pytest
 
 from ai_broker.data.alpaca_read_only import (
+    DEFAULT_SYMBOLS,
     AlpacaConnectionError,
     AlpacaReadOnlyClient,
-    DEFAULT_SYMBOLS,
     load_local_env,
 )
 
@@ -84,7 +84,9 @@ def test_http_error_is_sanitized():
     def opener(request, timeout):
         raise HTTPError(request.full_url, 401, "Unauthorized", {}, None)
 
-    client = AlpacaReadOnlyClient("key-not-for-output", "secret-not-for-output", opener=opener)
+    client = AlpacaReadOnlyClient(
+        "key-not-for-output", "secret-not-for-output", opener=opener
+    )
     with pytest.raises(AlpacaConnectionError) as error:
         client.get_account()
     assert "401" in str(error.value)
