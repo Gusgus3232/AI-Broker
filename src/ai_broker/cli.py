@@ -9,6 +9,7 @@ import pandas as pd
 
 from ai_broker.backtesting.engine import BacktestConfig, run_backtest
 from ai_broker.data.csv_bars import MarketDataError, import_csv, load_and_validate_csv
+from ai_broker.data.yahoo_history import download_daily_bars
 from ai_broker.features.technical import build_features
 from ai_broker.risk.engine import evaluate_entry
 from ai_broker.strategies.momentum_volume import generate_signals
@@ -58,10 +59,38 @@ def main() -> None:
     backtest_parser.add_argument("--commission-per-share", type=float, default=0.005)
     backtest_parser.add_argument("--equity-output", default="artifacts/equity_curve.csv")
     backtest_parser.add_argument("--trades-output", default="artifacts/trades.csv")
+    download_parser = subparsers.add_parser(
+        "download-bars", help="Download adjusted daily bars and corporate-action metadata"
+    )
+    download_parser.add_argument("--symbols", required=True, help="Comma-separated ticker symbols")
+    download_parser.add_argument("--start", required=True, help="Inclusive start date YYYY-MM-DD")
+    download_parser.add_argument("--end", required=True, help="Exclusive end date YYYY-MM-DD")
+    download_parser.add_argument("--output", default="data/raw/provider_bars.csv")
+    download_parser.add_argument("--actions-output", default="data/raw/corporate_actions.csv")
+    download_parser.add_argument("--metadata-output", default="data/raw/provider_metadata.json")
     args = parser.parse_args()
     if args.command in (None, "status"):
         print("AI Broker research pipeline: CSV import, features, and baseline signals.")
         print("Mode: research only; live trading disabled.")
+        return
+    if args.command == "download-bars":
+        try:
+            metadata = download_daily_bars(
+                args.symbols.split(","), args.start, args.end,
+                args.output, args.actions_output, args.metadata_output,
+            )
+        except (MarketDataError, OSError, ValueError) as exc:
+            print(f"Historical data download failed: {exc}", file=sys.stderr)
+            raise SystemExit(2) from exc
+        print("Historical data download successful.")
+        print(f"Provider: {metadata['provider']}")
+        print(f"Rows: {metadata['rows']}")
+        print(f"Symbols: {metadata['symbols_returned']}")
+        print(f"Date range: {metadata['first_date']} to {metadata['last_date']}")
+        print(f"Adjusted bars: {args.output}")
+        print(f"Corporate actions: {args.actions_output}")
+        print(f"Provenance: {args.metadata_output}")
+        print("Warning: provider data is not point-in-time and is not execution-grade.")
         return
     if args.command == "backtest":
         try:
