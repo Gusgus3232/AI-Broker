@@ -75,6 +75,42 @@ def normalize_history(
     return combined, pd.DataFrame(actions, columns=["date", "symbol", "dividend", "stock_split"])
 
 
+
+def normalize_adjusted_bars(
+    downloaded: pd.DataFrame,
+    symbols: Sequence[str],
+) -> pd.DataFrame:
+    """Create adjusted OHLCV for feature research, separate from raw fills."""
+    adjusted_bars: list[pd.DataFrame] = []
+    for symbol in symbols:
+        ticker = _ticker_slice(downloaded, symbol)
+        required = {"open", "high", "low", "close", "adj_close", "volume"}
+        missing = sorted(required - set(ticker.columns))
+        if missing:
+            raise MarketDataError(
+                f"{symbol}: adjusted history lacks fields: {', '.join(missing)}"
+            )
+        ticker.index = pd.to_datetime(ticker.index, errors="coerce", utc=True)
+        ratio = pd.to_numeric(ticker["adj_close"], errors="coerce") / pd.to_numeric(
+            ticker["close"], errors="coerce"
+        )
+        if ticker.index.isna().any() or ratio.isna().any() or (ratio <= 0).any():
+            raise MarketDataError(f"{symbol}: invalid dates or adjustment factors.")
+        adjusted = pd.DataFrame(index=ticker.index)
+        for column in ("open", "high", "low", "close"):
+            adjusted[column] = pd.to_numeric(ticker[column], errors="coerce") * ratio
+        adjusted["volume"] = pd.to_numeric(ticker["volume"], errors="coerce")
+        adjusted["symbol"] = symbol
+        adjusted.index.name = "date"
+        adjusted_bars.append(
+            adjusted.reset_index()[
+                ["date", "symbol", "open", "high", "low", "close", "volume"]
+            ]
+        )
+    if not adjusted_bars:
+        raise MarketDataError("Provider returned no adjusted market data.")
+    return pd.concat(adjusted_bars, ignore_index=True)
+
 def download_daily_bars(
     symbols: Sequence[str],
     start: str,
@@ -83,6 +119,7 @@ def download_daily_bars(
     actions_output: str | Path,
     metadata_output: str | Path,
     downloader: Callable | None = None,
+    adjusted_output: str | Path | None = None,
 ) -> dict:
     """Download raw daily bars, actions, and provenance; end date is exclusive."""
     normalized = sorted({symbol.strip().upper() for symbol in symbols if symbol.strip()})
@@ -113,6 +150,7 @@ def download_daily_bars(
         raise MarketDataError("Provider returned no rows for the requested symbols/date range.")
 
     bars, actions = normalize_history(raw, normalized)
+    adjusted_bars = normalize_adjusted_bars(raw, normalized)
     # Reuse the canonical validator before writing any output.
     temp_path = Path(output).with_name(f".{Path(output).name}.validation.csv")
     temp_path.parent.mkdir(parents=True, exist_ok=True)
@@ -128,6 +166,12 @@ def download_daily_bars(
     for path in (output_path, actions_path, metadata_path):
         path.parent.mkdir(parents=True, exist_ok=True)
     validated.to_csv(output_path, index=False, date_format="%Y-%m-%dT%H:%M:%S%z")
+    if adjusted_output is not None:
+        adjusted_path = Path(adjusted_output)
+        adjusted_path.parent.mkdir(parents=True, exist_ok=True)
+        adjusted_bars.to_csv(
+            adjusted_path, index=False, date_format="%Y-%m-%dT%H:%M:%S%z"
+        )
     actions.to_csv(actions_path, index=False, date_format="%Y-%m-%dT%H:%M:%S%z")
     metadata = {
         "provider": PROVIDER,
@@ -136,6 +180,7 @@ def download_daily_bars(
         "end_exclusive": end,
         "interval": "1d",
         "price_basis": "raw, unadjusted OHLC; corporate actions are a separate ledger",
+        "adjusted_bars_file": str(adjusted_output) if adjusted_output else None,
         "volume_basis": "provider-reported volume; not independently adjusted",
         "corporate_actions_file": str(actions_path),
         "retrieved_at_utc": datetime.now(UTC).isoformat(),
