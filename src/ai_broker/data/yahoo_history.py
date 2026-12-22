@@ -147,7 +147,7 @@ def download_daily_bars(
             "Unofficial Yahoo Finance interface; availability, schema, and rate limits may change.",
             "Not point-in-time data; historical values and corporate-action records "
             "may be revised.",
-            "Raw OHLC is provider-reported and still does not guarantee executable historical prices.",
+            "Raw OHLC is provider-reported and does not guarantee executable fills.",
             "No delisted-symbol universe, historical constituents, or "
             "survivorship-bias correction.",
             "Verify data rights and provider terms before any broader use.",
