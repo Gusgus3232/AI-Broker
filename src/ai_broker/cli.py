@@ -55,6 +55,7 @@ def main() -> None:
     )
     backtest_parser.add_argument("--input", required=True, help="Signal CSV with OHLCV and ATR")
     backtest_parser.add_argument("--actions", help="Optional raw-price corporate-actions CSV")
+    backtest_parser.add_argument("--execution-bars", help="Raw OHLCV CSV for fills")
     backtest_parser.add_argument("--equity", type=float, default=100000.0)
     backtest_parser.add_argument("--slippage-bps", type=float, default=5.0)
     backtest_parser.add_argument("--commission-per-share", type=float, default=0.005)
@@ -67,6 +68,7 @@ def main() -> None:
     download_parser.add_argument("--start", required=True, help="Inclusive start date YYYY-MM-DD")
     download_parser.add_argument("--end", required=True, help="Exclusive end date YYYY-MM-DD")
     download_parser.add_argument("--output", default="data/raw/provider_bars.csv")
+    download_parser.add_argument("--adjusted-output", default="data/processed/adjusted_bars.csv")
     download_parser.add_argument("--actions-output", default="data/raw/corporate_actions.csv")
     download_parser.add_argument("--metadata-output", default="data/raw/provider_metadata.json")
     args = parser.parse_args()
@@ -79,6 +81,7 @@ def main() -> None:
             metadata = download_daily_bars(
                 args.symbols.split(","), args.start, args.end,
                 args.output, args.actions_output, args.metadata_output,
+                adjusted_output=args.adjusted_output,
             )
         except (MarketDataError, OSError, ValueError) as exc:
             print(f"Historical data download failed: {exc}", file=sys.stderr)
@@ -89,6 +92,7 @@ def main() -> None:
         print(f"Symbols: {metadata['symbols_returned']}")
         print(f"Date range: {metadata['first_date']} to {metadata['last_date']}")
         print(f"Raw OHLC bars: {args.output}")
+        print(f"Adjusted research bars: {args.adjusted_output}")
         print(f"Corporate actions: {args.actions_output}")
         print(f"Provenance: {args.metadata_output}")
         print("Warning: provider data is not point-in-time and is not execution-grade.")
@@ -97,6 +101,9 @@ def main() -> None:
         try:
             signal_frame = pd.read_csv(args.input)
             action_frame = pd.read_csv(args.actions) if args.actions else None
+            execution_frame = (
+                pd.read_csv(args.execution_bars) if args.execution_bars else None
+            )
             equity_curve, trade_log, metrics = run_backtest(
                 signal_frame,
                 config=BacktestConfig(
@@ -105,6 +112,7 @@ def main() -> None:
                     commission_per_share=args.commission_per_share,
                 ),
                 corporate_actions=action_frame,
+                execution_bars=execution_frame,
             )
         except (OSError, pd.errors.ParserError, ValueError) as exc:
             print(f"Backtest failed: {exc}", file=sys.stderr)
