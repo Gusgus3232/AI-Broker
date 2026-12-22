@@ -12,6 +12,7 @@ from ai_broker.data.csv_bars import MarketDataError, load_and_validate_csv
 
 PROVIDER = "Yahoo Finance via yfinance (unofficial adapter)"
 
+
 def _ticker_slice(downloaded: pd.DataFrame, symbol: str) -> pd.DataFrame:
     frame = downloaded
     if isinstance(frame.columns, pd.MultiIndex):
@@ -24,6 +25,7 @@ def _ticker_slice(downloaded: pd.DataFrame, symbol: str) -> pd.DataFrame:
     frame = frame.copy()
     frame.columns = [str(column).strip().lower().replace(" ", "_") for column in frame.columns]
     return frame
+
 
 def normalize_history(
     downloaded: pd.DataFrame,
@@ -72,6 +74,7 @@ def normalize_history(
         raise MarketDataError("Provider returned no market-data rows.")
     return combined, pd.DataFrame(actions, columns=["date", "symbol", "dividend", "stock_split"])
 
+
 def normalize_adjusted_bars(
     downloaded: pd.DataFrame,
     symbols: Sequence[str],
@@ -106,6 +109,7 @@ def normalize_adjusted_bars(
     if not adjusted_bars:
         raise MarketDataError("Provider returned no adjusted market data.")
     return pd.concat(adjusted_bars, ignore_index=True)
+
 
 def download_daily_bars(
     symbols: Sequence[str],
