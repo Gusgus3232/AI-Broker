@@ -38,7 +38,9 @@ Use Python 3.11 or newer. Install Python and Git, clone this repository, then ru
 
 The bootstrap script creates a virtual environment and installs dependencies. It does not connect to a broker or place orders.
 
-Copy `.env.example` to `.env` only when we reach the broker-connection step. Never commit credentials.
+## Alpaca paper connection
+
+The first Alpaca integration is read-only. Follow [the setup guide](docs/alpaca.md) to configure local paper credentials and run `alpaca-check`. It reads paper-account information and IEX quotes only; it cannot place orders.
 
 ## Development principles
 
@@ -51,4 +53,4 @@ Copy `.env.example` to `.env` only when we reach the broker-connection step. Nev
 
 ## Status
 
-This is the initial project scaffold, not a validated or profitable trading system. We will implement it incrementally and verify each stage before moving on.
+This is an experimental research system, not a validated or profitable trading system. Historical backtests and paper results do not guarantee future performance.
