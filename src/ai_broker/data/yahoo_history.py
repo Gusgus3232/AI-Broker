@@ -1,10 +1,10 @@
 """Yahoo Finance daily history adapter (unofficial; research use only)."""
 from __future__ import annotations
 
-from datetime import UTC, datetime
 import json
+from collections.abc import Callable, Sequence
+from datetime import UTC, datetime
 from pathlib import Path
-from typing import Callable, Sequence
 
 import pandas as pd
 
@@ -27,7 +27,10 @@ def _ticker_slice(downloaded: pd.DataFrame, symbol: str) -> pd.DataFrame:
     return frame
 
 
-def normalize_history(downloaded: pd.DataFrame, symbols: Sequence[str]) -> tuple[pd.DataFrame, pd.DataFrame]:
+def normalize_history(
+    downloaded: pd.DataFrame,
+    symbols: Sequence[str],
+) -> tuple[pd.DataFrame, pd.DataFrame]:
     """Convert yfinance output to adjusted OHLCV plus a separate action ledger."""
     bars: list[pd.DataFrame] = []
     actions: list[dict] = []
@@ -53,7 +56,11 @@ def normalize_history(downloaded: pd.DataFrame, symbols: Sequence[str]) -> tuple
         adjusted["volume"] = pd.to_numeric(ticker["volume"], errors="coerce")
         adjusted["symbol"] = symbol
         adjusted.index.name = "date"
-        bars.append(adjusted.reset_index()[["date", "symbol", "open", "high", "low", "close", "volume"]])
+        bars.append(
+            adjusted.reset_index()[
+                ["date", "symbol", "open", "high", "low", "close", "volume"]
+            ]
+        )
 
         dividends = ticker.get("dividends", pd.Series(0.0, index=ticker.index))
         splits = ticker.get("stock_splits", pd.Series(0.0, index=ticker.index))
@@ -144,9 +151,11 @@ def download_daily_bars(
         "last_date": report.last_date,
         "limitations": [
             "Unofficial Yahoo Finance interface; availability, schema, and rate limits may change.",
-            "Not point-in-time data; historical values and corporate-action records may be revised.",
+            "Not point-in-time data; historical values and corporate-action records "
+            "may be revised.",
             "Adjusted OHLC is unsuitable for reconstructing exact historical executable prices.",
-            "No delisted-symbol universe, historical constituents, or survivorship-bias correction.",
+            "No delisted-symbol universe, historical constituents, or "
+            "survivorship-bias correction.",
             "Verify data rights and provider terms before any broader use.",
         ],
     }
