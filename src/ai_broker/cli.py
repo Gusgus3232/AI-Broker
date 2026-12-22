@@ -107,6 +107,11 @@ def main() -> None:
     backtest_parser.add_argument("--equity", type=float, default=100000.0)
     backtest_parser.add_argument("--slippage-bps", type=float, default=5.0)
     backtest_parser.add_argument("--commission-per-share", type=float, default=0.005)
+    backtest_parser.add_argument(
+        "--max-holding-sessions",
+        type=int,
+        help="Optional time exit after this many full sessions, filled at next open",
+    )
     backtest_parser.add_argument("--equity-output", default="artifacts/equity_curve.csv")
     backtest_parser.add_argument("--trades-output", default="artifacts/trades.csv")
     backtest_parser.add_argument(
@@ -201,6 +206,7 @@ def main() -> None:
                     initial_equity=args.equity,
                     slippage_bps=args.slippage_bps,
                     commission_per_share=args.commission_per_share,
+                    max_holding_sessions=args.max_holding_sessions,
                 ),
                 corporate_actions=action_frame,
                 execution_bars=execution_frame,
