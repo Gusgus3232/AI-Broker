@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import json
 import os
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta, timezone
 from urllib.error import HTTPError
 from urllib.parse import parse_qs, urlparse
 
@@ -97,7 +97,7 @@ def test_http_error_is_sanitized():
 
 
 def test_quote_validation_accepts_fresh_complete_two_sided_quote():
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     quote = {
         "bp": 100.0,
         "ap": 100.1,
