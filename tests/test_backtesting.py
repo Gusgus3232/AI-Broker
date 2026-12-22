@@ -174,7 +174,7 @@ def test_cash_constraint_prevents_overcommitting_available_cash():
     )
     assert equity["cash"].min() >= -1e-8
     assert equity.iloc[-1]["cash"] >= 0
-    assert len(trades) <= 1
+    assert trades["quantity"].sum() <= 9
 
 
 def test_explicit_benchmark_is_used_instead_of_universe_mean():
