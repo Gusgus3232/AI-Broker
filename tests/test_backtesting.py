@@ -3,7 +3,7 @@ from __future__ import annotations
 import pandas as pd
 import pytest
 
-from ai_broker.backtesting.engine import BacktestConfig, run_backtest
+from ai_broker.backtesting.engine import run_backtest
 
 
 def sample_signals() -> pd.DataFrame:
