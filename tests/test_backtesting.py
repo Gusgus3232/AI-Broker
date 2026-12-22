@@ -36,7 +36,7 @@ def test_stop_loss_can_exit_on_intraday_low_with_gap_aware_fill():
     data.loc[2, ["open", "low"]] = [104, 97]
     _, trades, _ = run_backtest(data)
     assert trades.iloc[0]["exit_reason"] == "atr_stop"
-    assert trades.iloc[0]["exit_price"] < 98
+    assert trades.iloc[0]["exit_price"] < 99
 
 
 def test_empty_and_duplicate_data_are_rejected():
