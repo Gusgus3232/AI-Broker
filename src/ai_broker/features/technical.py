@@ -38,10 +38,10 @@ def build_features(bars: pd.DataFrame) -> pd.DataFrame:
     frame["daily_return"] = close.pct_change(fill_method=None)
     for window in (5, 10, 20):
         frame[f"sma_{window}"] = close.transform(
-            lambda values: values.rolling(window, min_periods=window).mean()
+            lambda values, window=window: values.rolling(window, min_periods=window).mean()
         )
         frame[f"momentum_{window}"] = close.transform(
-            lambda values: values.div(values.shift(window)).sub(1)
+            lambda values, window=window: values.div(values.shift(window)).sub(1)
         )
 
     frame["relative_volume_20"] = volume.transform(
